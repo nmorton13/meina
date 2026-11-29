@@ -26,7 +26,8 @@ describe("Frank Cloud foundation", () => {
     expect(response.status).toBe(200);
     const html = await response.text();
     expect(html).toContain("A work log for you and your agents");
-    expect(html).toContain("Tell your agent");
+    expect(html).toContain("Add agent");
+    expect(html).not.toContain("public API");
     expect(html).toContain("/login");
   });
 

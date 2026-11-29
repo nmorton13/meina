@@ -11,7 +11,7 @@
   },
   "vars": {
     "BOOTSTRAP_QUOTA_PER_HOUR": "10",
-    "BOOTSTRAP_PUBLIC_QUOTA_PER_HOUR": "5",
+    "BOOTSTRAP_PUBLIC_QUOTA_PER_HOUR": "0",
     "BOOTSTRAP_TOTAL_CEILING": "20",
     "BOOTSTRAP_CLIENT_CEILING": "5",
     "BOOTSTRAP_PUBLIC_TOTAL_CEILING": "80",
@@ -40,7 +40,15 @@
     "DELETED_WORKSPACE_RETENTION_DAYS": "30",
     "EMAIL_ENABLED": "true",
     "EMAIL_FROM": "no-reply@frankagent.dev",
-    "APP_ORIGIN": "https://frankagent.dev"
+    "APP_ORIGIN": "https://work.frankagent.dev",
+    // Old hostnames: dashboard, claim and login pages redirect to APP_ORIGIN;
+    // agent, setup-link, share-link and skill routes keep working there.
+    "LEGACY_ORIGINS": "https://frankagent.dev",
+    // Owner-only deployment: dashboard, claim and login require Cloudflare Access
+    // (secrets ACCESS_TEAM_DOMAIN, ACCESS_AUD, ACCESS_ALLOWED_EMAILS). Agent,
+    // share-link, setup-link and skill routes are unaffected. See
+    // docs/cloud-security-operations.md.
+    "ACCESS_REQUIRED": "true"
   },
   "send_email": [
     {

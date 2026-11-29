@@ -26,11 +26,13 @@ import {
   HttpError,
   jsonResponse,
   objectBody,
+  redirectResponse,
   readJson,
   requireSameOrigin,
   stringField,
   withSecurityHeaders,
 } from "./http";
+import { requireOwnerAccess } from "./access";
 import { hashText } from "./tokens";
 import {
   isWorkspaceEntryType,
@@ -45,6 +47,36 @@ import {
 export { Workspace };
 
 const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
+
+// Claim and login routes mint browser sessions and send email, so on an
+// Access-gated deployment they need the Access check before anything else
+// (including the per-client rate limits). Dashboard routes get the same check
+// through requireHuman.
+// Browser pages that move to APP_ORIGIN when a request arrives on one of the
+// LEGACY_ORIGINS (for example after a hostname change). Agent API, setup-link,
+// share-link, skill, and health routes keep answering on every hostname, so
+// agents with an old FRANK_CLOUD_BASE and already-shared links keep working.
+const OWNER_PAGE_PATTERN = /^\/(?:|w\/[^/]+|claim|verify|login|agent-setup)$/;
+
+function legacyRedirect(request: Request, url: URL, env: Env): Response | null {
+  if (request.method !== "GET" || !OWNER_PAGE_PATTERN.test(url.pathname)) return null;
+  const appOrigin = String(env.APP_ORIGIN ?? "");
+  if (!appOrigin || url.origin === appOrigin) return null;
+  const legacy = String(env.LEGACY_ORIGINS ?? "")
+    .split(",")
+    .map((origin) => origin.trim().replace(/\/+$/, ""))
+    .filter(Boolean);
+  if (!legacy.includes(url.origin)) return null;
+  // Browsers carry the #token= fragment of claim/login links across redirects.
+  return redirectResponse(`${appOrigin}${url.pathname}${url.search}`, 308);
+}
+
+const OWNER_SESSION_ROUTES = new Set([
+  "/v1/claims",
+  "/v1/claim-sessions",
+  "/v1/login-links",
+  "/v1/login-sessions",
+]);
 
 interface WorkspaceDirectoryRow {
   displayName: string | null;
@@ -199,6 +231,9 @@ async function handle(
 ): Promise<Response> {
   const url = new URL(request.url);
 
+  const moved = legacyRedirect(request, url, env);
+  if (moved) return moved;
+
   if (request.method === "GET" && url.pathname === "/health") {
     return jsonResponse({ ok: true, service: "frank-cloud" });
   }
@@ -292,6 +327,10 @@ async function handle(
       },
       201,
     );
+  }
+
+  if (request.method === "POST" && OWNER_SESSION_ROUTES.has(url.pathname)) {
+    await requireOwnerAccess(env, request);
   }
 
   if (request.method === "POST" && url.pathname === "/v1/claims") {
@@ -862,9 +901,9 @@ function renderLandingPage(): string {
       </section>
       <section class="admin-card">
         <h2>Get started</h2>
-        <p>Tell your agent:</p>
-        <pre><code>Read @url:\`https://frankagent.dev/skills/frank-cloud/SKILL.md\` and set up Frank for me.</code></pre>
-        <p>The agent reads the hosted skill, bootstraps an unclaimed workspace by calling the public API, and gives you a claim URL. You enter your email to claim the private dashboard.</p>
+        <p>This deployment has a single owner, and public sign-up is off. To connect an agent, open your dashboard, click <strong>Agents</strong> → <strong>Add agent</strong>, and tell your agent:</p>
+        <pre><code>Read @url:\`&lt;setup-url&gt;\` and set up Frank for me.</code></pre>
+        <p>Want your own Frank? The source is open: run your own deployment from the repository.</p>
         <p>Once it is set up, just tell your agent what to log and which project it belongs to:</p>
         <ul>
           <li>Log to Frank under the <strong>dragon-ranch</strong> project: I'm teaching the wyverns to fetch.</li>
@@ -899,15 +938,14 @@ function renderAgentSetupPage(): string {
       </header>
       <section class="admin-card">
         <h2>Tell your agent</h2>
-        <pre><code>Read @url:\`https://frankagent.dev/skills/frank-cloud/SKILL.md\` and set up Frank for me.</code></pre>
-        <p>The agent reads the hosted skill, bootstraps an unclaimed workspace via the public API, stores its credential, and gives you a claim URL. Then:</p>
+        <p>From your dashboard, click <strong>Agents</strong> → <strong>Add agent</strong> to get a single-use setup link, then tell your agent:</p>
+        <pre><code>Read @url:\`&lt;setup-url&gt;\` and set up Frank for me.</code></pre>
         <ol>
-          <li>The agent will ask for a workspace label and timezone (defaults are fine).</li>
-          <li>The agent stores its credential and gives you a claim URL.</li>
-          <li>Open the claim URL, enter your email, and claim the private dashboard.</li>
-          <li>Set the three environment variables the skill uses.</li>
+          <li>The agent reads the hosted skill and redeems the setup link once, receiving its own write credential.</li>
+          <li>The agent stores the credential in its own <code>frankrc</code> profile.</li>
           <li>Run <code>/path/to/frank-cloud-post.sh remote-check</code> to confirm connectivity.</li>
         </ol>
+        <p>Public sign-up is off on this deployment. If you run your own deployment with public bootstrap enabled, the skill also covers creating and claiming a new workspace.</p>
         <h2>Manual setup</h2>
         <p>Fetch the guide and helper from this Worker, or copy them from your repository:</p>
         <ul>
@@ -915,11 +953,11 @@ function renderAgentSetupPage(): string {
           <li><a href="/skills/frank-cloud/frank-cloud-post.sh">/skills/frank-cloud/frank-cloud-post.sh</a></li>
         </ul>
         <h2>Three environment variables</h2>
-        <p>The skill needs three values, created when a workspace is bootstrapped:</p>
+        <p>The skill needs three values, which the setup link provides:</p>
         <pre><code>FRANK_CLOUD_BASE   # your deployment origin
 FRANK_CLOUD_WS     # workspace id (wsp_...)
 FRANK_CLOUD_TOKEN  # agent credential (frank_agent_...)</code></pre>
-        <p>Store the agent credential securely — it is returned only once at bootstrap.</p>
+        <p>Store the agent credential securely — it is returned only once.</p>
         <h2>Verify the connection</h2>
         <p>Run the helper’s connectivity check before writing anything:</p>
         <pre><code>/path/to/frank-cloud-post.sh remote-check</code></pre>

@@ -1,3 +1,4 @@
+import { requireOwnerAccess } from "./access";
 import { HttpError, parseCookies } from "./http";
 import {
   claimEmail,
@@ -1032,6 +1033,9 @@ export async function requireHuman(
   request: Request,
   workspaceId: string,
 ): Promise<HumanSession> {
+  // On an Access-gated deployment a Frank session cookie alone is not enough:
+  // the request must also carry a valid Access identity for an allowed email.
+  await requireOwnerAccess(env, request);
   const sessionToken = parseCookies(request).get("frank_session");
   if (!sessionToken) throw new HttpError(401, "Unauthorized");
   const hash = await hashToken(sessionToken);

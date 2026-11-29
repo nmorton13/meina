@@ -49,6 +49,8 @@ export default defineConfig({
             EMAIL_ENABLED: "true",
             EMAIL_FROM: "no-reply@frankagent.dev",
             APP_ORIGIN: "https://frank.test",
+            // The Access gate has its own tests (tests/cloud/access.test.ts).
+            ACCESS_REQUIRED: "false",
           },
         },
       };

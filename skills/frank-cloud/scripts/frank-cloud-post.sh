@@ -3,7 +3,7 @@
 # Workspace-scoped, agent-authenticated, idempotent writes.
 #
 # Requires:
-#   FRANK_CLOUD_BASE   e.g. https://frankagent.dev
+#   FRANK_CLOUD_BASE   e.g. https://work.frankagent.dev
 #   FRANK_CLOUD_WS     workspace id, e.g. wsp_...
 #   FRANK_CLOUD_TOKEN  agent credential token, e.g. frank_agent_...
 #
@@ -103,10 +103,14 @@ process.stdout.write(JSON.stringify(payload));
 NODE
 )"
   printf 'Bootstrap retry key: %s\n' "$IDEM_KEY" >&2
-  curl -fsS -X POST "${BASE}/v1/workspaces" \
+  if ! curl -fsS -X POST "${BASE}/v1/workspaces" \
     -H 'Content-Type: application/json' \
     -H "Idempotency-Key: ${IDEM_KEY}" \
-    -d "${PAYLOAD}"
+    -d "${PAYLOAD}"; then
+    echo "Bootstrap failed. This deployment may not allow public sign-up (work.frankagent.dev does not)." >&2
+    echo "Ask the owner for a setup link (dashboard: Agents -> Add agent), then run: frank-cloud-post.sh redeem \"<setup-url>\"" >&2
+    exit 1
+  fi
   printf '\n'
   exit 0
 fi
@@ -247,7 +251,7 @@ api_post() {
 # at most once per day (cached locally) and print a non-blocking notice to
 # stderr if a newer version is available. The agent/human can then run
 # `skill-update` to refresh. This never blocks or fails a write.
-SKILL_VERSION="2.3.4"
+SKILL_VERSION="2.4.0"
 SKILL_CACHE="${XDG_CONFIG_HOME:-${HOME:-}/.config}/frank/.skill-version"
 SKILL_UPDATE_INTERVAL_SECONDS=86400  # 24h
 

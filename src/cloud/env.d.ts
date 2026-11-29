@@ -2,9 +2,17 @@
 // `BOOTSTRAP_TOKEN` is provisioned as a Cloudflare secret via
 // `wrangler secret put BOOTSTRAP_TOKEN` at deploy time and must never be
 // committed to Git or referenced in wrangler.jsonc.
+//
+// The Cloudflare Access gate (src/cloud/access.ts) reads ACCESS_REQUIRED (a
+// plain var in wrangler.jsonc) plus three secrets: ACCESS_TEAM_DOMAIN, ACCESS_AUD and
+// ACCESS_ALLOWED_EMAILS. The secrets are optional here; with ACCESS_REQUIRED
+// set to "true" and any of them missing, the gate fails closed (503).
 declare global {
   interface __BaseEnv_Env {
     BOOTSTRAP_TOKEN: string;
+    ACCESS_TEAM_DOMAIN?: string;
+    ACCESS_AUD?: string;
+    ACCESS_ALLOWED_EMAILS?: string;
   }
 }
 
