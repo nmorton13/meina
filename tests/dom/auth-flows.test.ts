@@ -27,7 +27,7 @@ describe("cloud authentication browser flows", () => {
   it("captures and clears the claim fragment and posts the capability", async () => {
     const { dom: page } = dom(
       `<form id="claim-form"><input id="claim-email" value="owner@example.com"><button></button><p id="claim-error" hidden></p></form>`,
-      "https://frank.test/claim#token=frank_claim_secret",
+      "https://meina.test/claim#token=meina_claim_secret",
     );
     page.window.fetch = vi.fn().mockResolvedValue({
       ok: true,
@@ -44,7 +44,7 @@ describe("cloud authentication browser flows", () => {
       "/v1/claims",
       expect.objectContaining({
         method: "POST",
-        body: JSON.stringify({ claimToken: "frank_claim_secret", email: "owner@example.com" }),
+        body: JSON.stringify({ claimToken: "meina_claim_secret", email: "owner@example.com" }),
       }),
     );
     expect(page.window.document.querySelector("form")!.textContent).toContain("Check your email");
@@ -53,7 +53,7 @@ describe("cloud authentication browser flows", () => {
   it("executes verification exchange, clears history, and attempts the dashboard redirect", async () => {
     const { dom: page, jsdomErrors } = dom(
       `<p id="verify-message"></p>`,
-      "https://frank.test/verify#token=frank_verify_secret",
+      "https://meina.test/verify#token=meina_verify_secret",
     );
     page.window.fetch = vi.fn().mockResolvedValue({
       ok: true,
@@ -66,7 +66,7 @@ describe("cloud authentication browser flows", () => {
     expect(page.window.fetch).toHaveBeenCalledWith(
       "/v1/claim-sessions",
       expect.objectContaining({
-        body: JSON.stringify({ verificationToken: "frank_verify_secret" }),
+        body: JSON.stringify({ verificationToken: "meina_verify_secret" }),
       }),
     );
     expect(jsdomErrors.some((error) => error.message.includes("navigation"))).toBe(true);
@@ -75,7 +75,7 @@ describe("cloud authentication browser flows", () => {
   it("redeems login fragments and exposes a safe error on failed email requests", async () => {
     const { dom: page, jsdomErrors } = dom(
       `<form id="login-form"><input id="login-email" value="owner@example.com"><button></button></form><p id="login-message" hidden></p>`,
-      "https://frank.test/login#token=frank_login_secret",
+      "https://meina.test/login#token=meina_login_secret",
     );
     const fetchMock = vi.fn().mockResolvedValueOnce({
       ok: true,
@@ -88,7 +88,7 @@ describe("cloud authentication browser flows", () => {
     expect(page.window.location.hash).toBe("");
     expect(fetchMock).toHaveBeenCalledWith(
       "/v1/login-sessions",
-      expect.objectContaining({ body: JSON.stringify({ loginToken: "frank_login_secret" }) }),
+      expect.objectContaining({ body: JSON.stringify({ loginToken: "meina_login_secret" }) }),
     );
     expect(jsdomErrors.some((error) => error.message.includes("navigation"))).toBe(true);
 
@@ -106,7 +106,7 @@ describe("cloud authentication browser flows", () => {
   it("posts logout and attempts to return to login", async () => {
     const { dom: page, jsdomErrors } = dom(
       `<body data-workspace-id="wsp_logout"><button id="logout-button"></button><div id="drawerBackdrop"></div><aside id="projectDrawer"><div id="drawerContent"></div></aside></body>`,
-      "https://frank.test/w/wsp_logout",
+      "https://meina.test/w/wsp_logout",
     );
     page.window.fetch = vi.fn().mockResolvedValue({ ok: true });
     page.window.eval(source("cloud-workspace.js"));

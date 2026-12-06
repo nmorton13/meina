@@ -25,7 +25,7 @@ function buildDom() {
     <div id="drawerContent"></div>
   </aside>
 </body></html>`,
-    { url: "https://frank.test/w/wsp_test", runScripts: "dangerously", pretendToBeVisual: true },
+    { url: "https://meina.test/w/wsp_test", runScripts: "dangerously", pretendToBeVisual: true },
   );
   dom.window.eval(scriptSource);
   return dom;
@@ -156,7 +156,7 @@ function buildShareDom() {
     <div id="shareContent"></div>
   </aside>
 </body></html>`,
-    { url: "https://frank.test/w/wsp_test", runScripts: "dangerously", pretendToBeVisual: true },
+    { url: "https://meina.test/w/wsp_test", runScripts: "dangerously", pretendToBeVisual: true },
   );
   dom.window.eval(scriptSource);
   return dom;
@@ -168,7 +168,7 @@ describe("share drawer (read-only share links)", () => {
     const drawer = dom.window.document.getElementById("shareDrawer");
     dom.window.fetch = vi.fn().mockResolvedValue({
       ok: true,
-      json: async () => ({ tokens: [{ id: "share_1", prefix: "frank_share_abc", expiresAt: "2026-09-01T00:00:00Z" }] }),
+      json: async () => ({ tokens: [{ id: "share_1", prefix: "meina_share_abc", expiresAt: "2026-09-01T00:00:00Z" }] }),
     });
 
     click(dom, "#share-button");
@@ -176,19 +176,19 @@ describe("share drawer (read-only share links)", () => {
 
     expect(drawer.getAttribute("aria-hidden")).toBe("false");
     expect(drawer.hasAttribute("inert")).toBe(false);
-    expect(drawer.textContent).toContain("frank_share_abc");
+    expect(drawer.textContent).toContain("meina_share_abc");
     expect(drawer.querySelector("[data-revoke-share]")).toBeTruthy();
   });
 
   it("creates a share link, shows the copy button, and lists the new token", async () => {
     const dom = buildShareDom();
     const drawer = dom.window.document.getElementById("shareDrawer");
-    const shareUrl = "https://frank.test/s/frank_share_newtoken";
+    const shareUrl = "https://meina.test/s/meina_share_newtoken";
     dom.window.fetch = vi
       .fn()
       .mockResolvedValueOnce({ ok: true, json: async () => ({ tokens: [] }) }) // initial list
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ share: { id: "share_2", prefix: "frank_share_newtoken", url: shareUrl } }) }) // create
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ tokens: [{ id: "share_2", prefix: "frank_share_newtoken", expiresAt: "2026-09-01T00:00:00Z" }] }) }); // re-list
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ share: { id: "share_2", prefix: "meina_share_newtoken", url: shareUrl } }) }) // create
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ tokens: [{ id: "share_2", prefix: "meina_share_newtoken", expiresAt: "2026-09-01T00:00:00Z" }] }) }); // re-list
 
     click(dom, "#share-button");
     await settle(dom);
@@ -196,7 +196,7 @@ describe("share drawer (read-only share links)", () => {
     await settle(dom);
 
     expect(drawer.querySelector("[data-copy-share]")).toBeTruthy();
-    expect(drawer.textContent).toContain("frank_share_newtoken");
+    expect(drawer.textContent).toContain("meina_share_newtoken");
   });
 
   it("revokes a token and reloads the list", async () => {
@@ -204,7 +204,7 @@ describe("share drawer (read-only share links)", () => {
     const drawer = dom.window.document.getElementById("shareDrawer");
     dom.window.fetch = vi
       .fn()
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ tokens: [{ id: "share_1", prefix: "frank_share_abc", expiresAt: "2026-09-01T00:00:00Z" }] }) }) // initial list
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ tokens: [{ id: "share_1", prefix: "meina_share_abc", expiresAt: "2026-09-01T00:00:00Z" }] }) }) // initial list
       .mockResolvedValueOnce({ ok: true, json: async () => ({ revoked: true }) }) // revoke
       .mockResolvedValueOnce({ ok: true, json: async () => ({ tokens: [] }) }); // reload after revoke
 
@@ -229,7 +229,7 @@ function buildAgentsDom() {
     <div id="agentsContent"></div>
   </aside>
 </body></html>`,
-    { url: "https://frank.test/w/wsp_test", runScripts: "dangerously", pretendToBeVisual: true },
+    { url: "https://meina.test/w/wsp_test", runScripts: "dangerously", pretendToBeVisual: true },
   );
   dom.window.eval(scriptSource);
   return dom;
@@ -243,7 +243,7 @@ describe("agents drawer (multi-agent provisioning)", () => {
       ok: true,
       json: async () => ({
         credentials: [
-          { id: "cred_1", label: "claude", prefix: "frank_agent_abc", status: "active", scopes: ["read", "write"] },
+          { id: "cred_1", label: "claude", prefix: "meina_agent_abc", status: "active", scopes: ["read", "write"] },
         ],
       }),
     });
@@ -265,7 +265,7 @@ describe("agents drawer (multi-agent provisioning)", () => {
       json: async () => ({
         credentials: [
           { id: "cred_app", label: "claude-code", prefix: "oauth", kind: "oauth", clientName: "Claude Code", status: "active", lastUsedAt: "2026-12-06T21:57:00.958Z", scopes: ["read", "write"] },
-          { id: "cred_tok", label: "hermes", prefix: "frank_agent_abc", kind: "token", status: "active", lastUsedAt: null, scopes: ["read", "write"] },
+          { id: "cred_tok", label: "hermes", prefix: "meina_agent_abc", kind: "token", status: "active", lastUsedAt: null, scopes: ["read", "write"] },
         ],
       }),
     });
@@ -281,7 +281,7 @@ describe("agents drawer (multi-agent provisioning)", () => {
     expect(app.textContent).toContain("last used");
     expect(app.querySelector("[data-revoke-agent]").textContent).toBe("Disconnect");
     const token = drawer.querySelector('[data-agent-kind="token"]');
-    expect(token.textContent).toContain("setup link · frank_agent_abc");
+    expect(token.textContent).toContain("setup link · meina_agent_abc");
     expect(token.textContent).toContain("never used");
     expect(token.querySelector("[data-revoke-agent]").textContent).toBe("Revoke");
   });
@@ -289,7 +289,7 @@ describe("agents drawer (multi-agent provisioning)", () => {
   it("mints a credential, shows the copy-setup button, and lists the new agent", async () => {
     const dom = buildAgentsDom();
     const drawer = dom.window.document.getElementById("agentsDrawer");
-    const setupUrl = "https://frank.test/a/frank_setup_newtoken";
+    const setupUrl = "https://meina.test/a/meina_setup_newtoken";
     dom.window.fetch = vi
       .fn()
       .mockResolvedValueOnce({ ok: true, json: async () => ({ credentials: [] }) }) // initial list
@@ -302,7 +302,7 @@ describe("agents drawer (multi-agent provisioning)", () => {
       .mockResolvedValueOnce({
         ok: true,
         json: async () => ({
-          credentials: [{ id: "cred_2", label: "codex", prefix: "frank_agent_newtoken", status: "active", scopes: ["read", "write"] }],
+          credentials: [{ id: "cred_2", label: "codex", prefix: "meina_agent_newtoken", status: "active", scopes: ["read", "write"] }],
         }),
       }); // re-list
 
@@ -328,7 +328,7 @@ describe("agents drawer (multi-agent provisioning)", () => {
       .mockResolvedValueOnce({
         ok: true,
         json: async () => ({
-          credentials: [{ id: "cred_1", label: "claude", prefix: "frank_agent_abc", status: "active", scopes: ["read", "write"] }],
+          credentials: [{ id: "cred_1", label: "claude", prefix: "meina_agent_abc", status: "active", scopes: ["read", "write"] }],
         }),
       }) // initial list
       .mockResolvedValueOnce({ ok: true, json: async () => ({ revoked: true }) }) // revoke

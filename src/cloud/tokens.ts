@@ -44,7 +44,7 @@ export async function deriveOpaqueToken(
   secret: string,
   context: string,
 ): Promise<OpaqueToken> {
-  const token = `frank_${kind}_${base64Url(await hmacBytes(secret, `${kind}:${context}`))}`;
+  const token = `meina_${kind}_${base64Url(await hmacBytes(secret, `${kind}:${context}`))}`;
   return {
     token,
     hash: await hashToken(token),
@@ -54,7 +54,7 @@ export async function deriveOpaqueToken(
 
 export async function newOpaqueToken(kind: TokenKind): Promise<OpaqueToken> {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
-  const token = `frank_${kind}_${base64Url(bytes)}`;
+  const token = `meina_${kind}_${base64Url(bytes)}`;
   return {
     token,
     hash: await hashToken(token),

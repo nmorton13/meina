@@ -34,7 +34,7 @@ async function seedProject(workspaceName: string, name: string, text: string) {
   return ws;
 }
 
-describe("Frank Cloud project lifecycle", () => {
+describe("Meina project lifecycle", () => {
   it("renames a project, keeps the old name as an alias, and preserves projectRaw", async () => {
     const ws = await seedProject("lifecycle-rename", "Old Name", "seed note");
 
@@ -186,16 +186,16 @@ describe("Frank Cloud project lifecycle", () => {
     await ws.createEntry({
       type: "note",
       text: "target note",
-      project: "Frank Portal",
+      project: "Meina Portal",
       tags: [],
       source: "test:seed",
       ...mutation(),
     });
 
-    // Trying to give "Frank Portal" an alias already owned by "Portal" must be a
+    // Trying to give "Meina Portal" an alias already owned by "Portal" must be a
     // structured 409 conflict, not a 500.
     const result = await ws.createProject(
-      mutation({ name: "Frank Portal", aliases: ["portal"] }),
+      mutation({ name: "Meina Portal", aliases: ["portal"] }),
     );
     expect(result.kind).toBe("error");
     if (result.kind === "error") {
@@ -332,10 +332,10 @@ describe("Frank Cloud project lifecycle", () => {
   });
 });
 
-describe("Frank Cloud private dashboard", () => {
+describe("Meina private dashboard", () => {
   const BOOTSTRAP_TOKEN = "test-bootstrap-token-for-tests-only";
   async function bootstrap(label: string) {
-    const response = await exports.default.fetch("https://frank.test/v1/workspaces", {
+    const response = await exports.default.fetch("https://meina.test/v1/workspaces", {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -363,14 +363,14 @@ describe("Frank Cloud private dashboard", () => {
       env,
       workspace.claim.token,
       "owner@example.com",
-      "https://frank.test",
+      "https://meina.test",
       async (delivered) => {
         message = delivered;
       },
     );
     const token = message?.text.match(/\/verify#token=([^\s]+)/)?.[1];
     if (!token) throw new Error("Verification link missing");
-    const verification = await exports.default.fetch("https://frank.test/v1/claim-sessions", {
+    const verification = await exports.default.fetch("https://meina.test/v1/claim-sessions", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ verificationToken: decodeURIComponent(token) }),
@@ -402,7 +402,7 @@ describe("Frank Cloud private dashboard", () => {
     });
     const cookie = await claim(workspace);
 
-    const page = await exports.default.fetch(`https://frank.test/w/${workspace.workspace.id}`, {
+    const page = await exports.default.fetch(`https://meina.test/w/${workspace.workspace.id}`, {
       headers: { cookie },
     });
     expect(page.status).toBe(200);
@@ -438,7 +438,7 @@ describe("Frank Cloud private dashboard", () => {
     const cookie = await claim(workspace);
 
     const response = await exports.default.fetch(
-      `https://frank.test/w/${workspace.workspace.id}/projects/Portal/entries`,
+      `https://meina.test/w/${workspace.workspace.id}/projects/Portal/entries`,
       { headers: { cookie } },
     );
     expect(response.status).toBe(200);
@@ -449,7 +449,7 @@ describe("Frank Cloud private dashboard", () => {
 
   it("sends dashboard visits without a human session to sign in", async () => {
     const workspace = await bootstrap("NoAuth");
-    const response = await exports.default.fetch(`https://frank.test/w/${workspace.workspace.id}`, {
+    const response = await exports.default.fetch(`https://meina.test/w/${workspace.workspace.id}`, {
       redirect: "manual",
     });
     expect(response.status).toBe(303);
@@ -481,7 +481,7 @@ describe("Frank Cloud private dashboard", () => {
     expect(archive.kind).toBe("created");
     const cookie = await claim(workspace);
 
-    const page = await exports.default.fetch(`https://frank.test/w/${workspace.workspace.id}`, {
+    const page = await exports.default.fetch(`https://meina.test/w/${workspace.workspace.id}`, {
       headers: { cookie },
     });
     expect(page.status).toBe(200);
@@ -491,7 +491,7 @@ describe("Frank Cloud private dashboard", () => {
     // The archived project's recent entries still appear in the "Recent log",
     // so the authoritative exclusion lives in the activeProjects projection.
     const status = await exports.default.fetch(
-      `https://frank.test/v1/workspaces/${workspace.workspace.id}/status`,
+      `https://meina.test/v1/workspaces/${workspace.workspace.id}/status`,
       {
         headers: { authorization: `Bearer ${workspace.agentCredential.token}` },
       },
@@ -516,7 +516,7 @@ describe("Frank Cloud private dashboard", () => {
     }
     const cookie = await claim(workspace);
 
-    const page = await exports.default.fetch(`https://frank.test/w/${workspace.workspace.id}`, {
+    const page = await exports.default.fetch(`https://meina.test/w/${workspace.workspace.id}`, {
       headers: { cookie },
     });
     expect(page.status).toBe(200);
@@ -528,7 +528,7 @@ describe("Frank Cloud private dashboard", () => {
 
     // The agent-facing status route still caps open loops at 8.
     const status = await exports.default.fetch(
-      `https://frank.test/v1/workspaces/${workspace.workspace.id}/status`,
+      `https://meina.test/v1/workspaces/${workspace.workspace.id}/status`,
       {
         headers: { authorization: `Bearer ${workspace.agentCredential.token}` },
       },

@@ -15,7 +15,7 @@ export type AgentCall = (
 
 const ENTRY_TYPES = ["status", "active", "note", "todo", "blocker", "done", "decision", "session"] as const;
 
-export const MEINA_GUIDE = `Meina (Managed Execution, Issues & Next Actions) is the user's agent-first work log, formerly called Frank or Frank Cloud: if the user says "Frank", they mean Meina. Agents write entries; the user reviews them on a private dashboard.
+export const MEINA_GUIDE = `Meina (Managed Execution, Issues & Next Actions) is the user's agent-first work log. Agents write entries; the user reviews them on a private dashboard.
 
 Entry types:
 - status: the headline current focus. Use it only to change the headline status, never for ordinary notes.
@@ -50,7 +50,7 @@ export function buildMeinaMcpServer(call: AgentCall, agentLabel: string): McpSer
     { name: "meina", version: "1.0.0" },
     {
       instructions:
-        "Meina (Managed Execution, Issues & Next Actions) is the user's agent work log, formerly called Frank. " +
+        "Meina (Managed Execution, Issues & Next Actions) is the user's agent work log. " +
         "Log notes, todos, blockers, decisions, done work and session summaries with log_entry, always with a project. " +
         "Use status only for the headline focus and active only for work happening right now. " +
         "Check list_open_loops before adding a todo, and close finished todos and blockers with close_loop. " +

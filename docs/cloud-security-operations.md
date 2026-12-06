@@ -16,7 +16,7 @@ Meina uses four distinct URL types with very different properties:
 
 Key properties of access control:
 
-- A **dashboard URL does not grant access**. It requires a valid, authenticated browser session for that workspace (an owner-bound `frank_session` cookie). Sharing only the dashboard URL does not expose any workspace data.
+- A **dashboard URL does not grant access**. It requires a valid, authenticated browser session for that workspace (an owner-bound `meina_session` cookie). Sharing only the dashboard URL does not expose any workspace data.
 - A **login magic link** is a short-lived, single-use authentication capability sent by email. Whoever redeems an unused link first receives a browser session. It must not be shared or forwarded before use, and it currently expires after 20 minutes.
 - An **initial claim link** is a temporary ownership capability returned during workspace bootstrap. It must be delivered securely, used promptly, and never shared. It currently expires after 30 minutes.
 - An **agent setup link** is a short-lived, single-use capability that grants whoever redeems it first a workspace-scoped write credential. It is minted by the owner from the **Agents** dashboard drawer and pasted into a new agent; it must be delivered securely and never shared. It currently expires after 60 minutes.
@@ -35,8 +35,8 @@ The hosted deployment at `meina.frankagent.dev` has a single owner. Cloudflare A
 
 | Access application | Destinations | Policy |
 | --- | --- | --- |
-| `frank` | `meina.frankagent.dev` (whole host) | **Allow** → Emails → the owner's email |
-| `frank agents (bypass)` | `meina.frankagent.dev/v1/workspaces`, `/a`, `/s`, `/skills`, `/assets`, `/health`, and for the MCP server `/mcp`, `/token`, `/register`, `/.well-known`, `/connect` | **Bypass** → Everyone |
+| `meina` | `meina.frankagent.dev` (whole host) | **Allow** → Emails → the owner's email |
+| `meina agents (bypass)` | `meina.frankagent.dev/v1/workspaces`, `/a`, `/s`, `/skills`, `/assets`, `/health`, and for the MCP server `/mcp`, `/token`, `/register`, `/.well-known`, `/connect` | **Bypass** → Everyone |
 
 What each path is for:
 
@@ -46,18 +46,18 @@ What each path is for:
 - `/skills/*` and `/health`: the hosted skill and helper, and the uptime check.
 - `/mcp`, `/token`, `/register`, `/.well-known/*`, `/connect`: the MCP server, its OAuth endpoints, and the markdown setup guide agents read. `/mcp` accepts only OAuth access tokens; registering a client grants nothing until the owner approves it on `/authorize`.
 
-Everything else (`/`, `/agent-setup`, `/w/*`, `/claim`, `/verify`, `/login`, `/authorize` (MCP app consent), and the claim/login POSTs) is behind the `frank` application. `/authorize` must stay there: it is where the owner approves an app.
+Everything else (`/`, `/agent-setup`, `/w/*`, `/claim`, `/verify`, `/login`, `/authorize` (MCP app consent), and the claim/login POSTs) is behind the `meina` application. `/authorize` must stay there: it is where the owner approves an app.
 
 ### Setup
 
-1. Zero Trust → Access → Applications → **Add** → **Self-hosted**: name `frank agents (bypass)`, add the destinations above, policy **Bypass** → Everyone. Create this one first so agents never see an Access login.
-2. Add a second self-hosted application named `frank` for `meina.frankagent.dev` with no path, policy **Allow** → Emails → the owner's email. Set the session duration to match how often you want to re-enter an Access code (for example 1 week). Copy its **Application Audience (AUD) tag**.
-3. Check that agents still work (`frank-cloud-post.sh remote-check`) and that opening the dashboard asks for Access.
-4. Set the Worker secrets: `ACCESS_TEAM_DOMAIN` (`https://<team>.cloudflareaccess.com`), `ACCESS_AUD` (the `frank` app's AUD tag), and `ACCESS_ALLOWED_EMAILS` (the owner's email; comma-separated if more than one).
+1. Zero Trust → Access → Applications → **Add** → **Self-hosted**: name `meina agents (bypass)`, add the destinations above, policy **Bypass** → Everyone. Create this one first so agents never see an Access login.
+2. Add a second self-hosted application named `meina` for `meina.frankagent.dev` with no path, policy **Allow** → Emails → the owner's email. Set the session duration to match how often you want to re-enter an Access code (for example 1 week). Copy its **Application Audience (AUD) tag**.
+3. Check that agents still work (`meina.sh remote-check`, or an MCP app's `get_status`) and that opening the dashboard asks for Access.
+4. Set the Worker secrets: `ACCESS_TEAM_DOMAIN` (`https://<team>.cloudflareaccess.com`), `ACCESS_AUD` (the `meina` app's AUD tag), and `ACCESS_ALLOWED_EMAILS` (the owner's email; comma-separated if more than one).
 5. Deploy the Worker with `ACCESS_REQUIRED="true"` and `BOOTSTRAP_PUBLIC_QUOTA_PER_HOUR="0"`.
 6. Smoke-test: the dashboard loads after Access and Meina sign-in; an agent can write and read; a share link opens in a private window without Access; `curl` to `/v1/login-links` without Access returns `403`.
 
-**Rollback:** set `ACCESS_REQUIRED` to `"false"` and redeploy. This turns off only the Worker check; the Access applications can stay. Deleting the `frank` application while `ACCESS_REQUIRED` is `"true"` locks the owner out (every owner request returns `403`) but does not affect agents.
+**Rollback:** set `ACCESS_REQUIRED` to `"false"` and redeploy. This turns off only the Worker check; the Access applications can stay. Deleting the `meina` application while `ACCESS_REQUIRED` is `"true"` locks the owner out (every owner request returns `403`) but does not affect agents.
 
 If the owner sees *"Sign in through Cloudflare Access"* in the dashboard, the Access session has expired: reload the page to sign in again.
 
@@ -66,7 +66,7 @@ If the owner sees *"Sign in through Cloudflare Access"* in the dashboard, the Ac
 `APP_ORIGIN` is `https://meina.frankagent.dev`, and `LEGACY_ORIGINS` lists `https://frankagent.dev`. While both hostnames route to the Worker:
 
 - On the old hostname, `GET` on `/`, `/w/{id}`, `/claim`, `/verify`, `/login`, and `/agent-setup` returns a `308` redirect to the same path on `meina.frankagent.dev`. Browsers keep the `#token=` fragment, so claim and login links still work.
-- Agent API calls, setup links, share links, the skill, and `/health` keep answering on the old hostname, so agents whose `FRANK_CLOUD_BASE` still says `https://frankagent.dev` keep working until their `frankrc` is updated.
+- Agent API calls, setup links, share links, the skill, and `/health` keep answering on the old hostname, so agents whose base URL still says `https://frankagent.dev` keep working until their config is updated.
 - The old hostname needs **no** Access applications. Every owner route there either redirects or, for the claim/login POSTs and dashboard JSON, is refused with `403` by the Worker's Access check, because no Access JWT reaches it.
 - New setup, share, and claim links use `meina.frankagent.dev`. Share links issued before the move keep working while the old hostname routes to the Worker.
 
@@ -75,7 +75,7 @@ Order:
 1. Both hostnames are listed as Custom Domains in `wrangler.jsonc` `routes`, so `wrangler deploy` attaches `meina.frankagent.dev` (DNS record and certificate included) and keeps `frankagent.dev`. Check the deploy output lists both. If the bare domain is attached as a zone route rather than a Custom Domain, change it in the dashboard first, or the deploy may fail on the existing DNS record.
 2. Create the Access applications above on `meina.frankagent.dev`, then set the Access secrets.
 3. Deploy. Sign in once at `https://meina.frankagent.dev/w/{workspaceId}` (browser sessions are per hostname) and update bookmarks.
-4. In each agent's `frankrc`, change `FRANK_CLOUD_BASE` to `https://meina.frankagent.dev`, run `frank-cloud-post.sh remote-check`, and run `frank-cloud-post.sh skill-update`.
+4. In each script agent's `meinarc`, change `MEINA_BASE` to `https://meina.frankagent.dev`, then run `meina.sh skill-update` and `meina.sh remote-check`. MCP apps should be connected to `https://meina.frankagent.dev/mcp` directly.
 5. When no agent uses the old hostname (the dashboard's **Agents** drawer shows last use), detach it from the Worker or point it at a landing page, and remove it from `LEGACY_ORIGINS`.
 
 ## Application limits
@@ -128,6 +128,12 @@ These are account/dashboard actions and are deliberately **not configured by thi
 
 ## Deployment identifiers
 
+Two Cloudflare resource names in the hosted pilot predate the name Meina and
+stay as they are: the Worker is `frank-cloud`, and the D1 database is
+`frank-cloud-directory`. Do not rename the Worker: its Durable Objects (every
+workspace's work log) are tied to the Worker name, and a renamed Worker starts
+with empty storage. The KV namespace for MCP OAuth is `meina-oauth`.
+
 This document is generic; commands that touch Cloudflare state use the D1
 database **binding name** in place of an account-specific value. In the hosted
 pilot, the binding is `frank-cloud-directory` (matched in `wrangler.jsonc` by
@@ -137,7 +143,7 @@ database name, replace it with your binding. For convenience, set it once and
 reuse in a shell:
 
 ```bash
-export FRANK_D1="frank-cloud-directory"   # your D1 binding name
+export MEINA_D1="frank-cloud-directory"   # your D1 binding name
 ```
 
 All other options, `vars`, quota ceilings, secret names (`BOOTSTRAP_TOKEN`,
@@ -149,14 +155,14 @@ Before a remote migration, create an operator-local SQL export and record the cu
 
 ```bash
 mkdir -p .tmp/backups
-npx wrangler d1 export "$FRANK_D1" --remote --output ".tmp/backups/${FRANK_D1}-before-$FRANK_MIGRATION.sql"
-npx wrangler d1 time-travel info "$FRANK_D1"
+npx wrangler d1 export "$MEINA_D1" --remote --output ".tmp/backups/${MEINA_D1}-before-$MEINA_MIGRATION.sql"
+npx wrangler d1 time-travel info "$MEINA_D1"
 ```
 
 Keep the export private and capture the full `time-travel info` output in the incident/deployment record. To restore by bookmark:
 
 ```bash
-npx wrangler d1 time-travel restore "$FRANK_D1" --bookmark=<bookmark>
+npx wrangler d1 time-travel restore "$MEINA_D1" --bookmark=<bookmark>
 ```
 
 A restore is destructive, overwrites database state, and cancels in-flight queries and transactions. Time Travel retention depends on the Cloudflare plan, so confirm the available bookmark before migration. See Cloudflare's official [D1 import/export documentation](https://developers.cloudflare.com/d1/best-practices/import-export-data/) and [Time Travel documentation](https://developers.cloudflare.com/d1/reference/time-travel/).
@@ -168,18 +174,18 @@ Live quota reconciliation is upward-only so cleanup cannot erase a bootstrap res
 Inspect counters and their authoritative lower bounds with remote D1 queries:
 
 ```bash
-npx wrangler d1 execute "$FRANK_D1" --remote --command \
+npx wrangler d1 execute "$MEINA_D1" --remote --command \
   "SELECT bucket, count FROM bootstrap_quota WHERE bucket IN ('live','live:public') ORDER BY bucket"
-npx wrangler d1 execute "$FRANK_D1" --remote --command \
+npx wrangler d1 execute "$MEINA_D1" --remote --command \
   "SELECT state, bootstrap_mode, COUNT(*) AS count FROM workspaces GROUP BY state, bootstrap_mode ORDER BY state, bootstrap_mode"
-npx wrangler d1 execute "$FRANK_D1" --remote --command \
+npx wrangler d1 execute "$MEINA_D1" --remote --command \
   "SELECT bootstrap_mode, COUNT(*) AS count FROM bootstrap_idempotency WHERE status='pending' AND quota_reserved=1 AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now') AND NOT EXISTS (SELECT 1 FROM workspaces w WHERE w.id=bootstrap_idempotency.workspace_id) GROUP BY bootstrap_mode"
 ```
 
 Only repair downward during an incident window: first set both bootstrap hourly ceilings to `0` (or block `POST /v1/workspaces` at the edge), wait for in-flight requests to finish, take the D1 export/bookmark above, then recompute the fixed rows:
 
 ```bash
-npx wrangler d1 execute "$FRANK_D1" --remote --command \
+npx wrangler d1 execute "$MEINA_D1" --remote --command \
   "UPDATE bootstrap_quota SET count=(SELECT COUNT(*) FROM workspaces WHERE state IN ('unclaimed','active'))+(SELECT COUNT(*) FROM bootstrap_idempotency bi WHERE bi.status='pending' AND bi.quota_reserved=1 AND bi.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now') AND NOT EXISTS (SELECT 1 FROM workspaces w WHERE w.id=bi.workspace_id)) WHERE bucket='live'; UPDATE bootstrap_quota SET count=(SELECT COUNT(*) FROM workspaces WHERE state IN ('unclaimed','active') AND bootstrap_mode='public')+(SELECT COUNT(*) FROM bootstrap_idempotency bi WHERE bi.status='pending' AND bi.quota_reserved=1 AND bi.bootstrap_mode='public' AND bi.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now') AND NOT EXISTS (SELECT 1 FROM workspaces w WHERE w.id=bi.workspace_id)) WHERE bucket='live:public'"
 ```
 

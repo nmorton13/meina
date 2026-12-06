@@ -65,7 +65,7 @@ async function constantTimeEqual(a: string, b: string): Promise<boolean> {
 /**
  * Determine the client identity for rate limiting. In the deployed Cloudflare
  * environment, CF-Connecting-IP is trustworthy. In development and tests, use
- * the Frank-Client-IP header for deterministic behavior. The value is hashed
+ * the Meina-Client-IP header for deterministic behavior. The value is hashed
  * before storage so raw IPs are never persisted.
  */
 function clientIp(request: Request): string {
@@ -73,7 +73,7 @@ function clientIp(request: Request): string {
   if (cfIp) return cfIp;
   const hostname = new URL(request.url).hostname;
   if (hostname === "localhost" || hostname === "127.0.0.1" || hostname.endsWith(".test")) {
-    const testIp = request.headers.get("frank-client-ip");
+    const testIp = request.headers.get("meina-client-ip");
     if (testIp) return testIp;
   }
   return "unknown";
@@ -1063,10 +1063,10 @@ export async function requireHuman(
   request: Request,
   workspaceId: string,
 ): Promise<HumanSession> {
-  // On an Access-gated deployment a Frank session cookie alone is not enough:
+  // On an Access-gated deployment a Meina session cookie alone is not enough:
   // the request must also carry a valid Access identity for an allowed email.
   await requireOwnerAccess(env, request);
-  const sessionToken = parseCookies(request).get("frank_session");
+  const sessionToken = parseCookies(request).get("meina_session");
   if (!sessionToken) throw new HttpError(401, "Unauthorized");
   const hash = await hashToken(sessionToken);
   const row = await env.DIRECTORY.prepare(`
@@ -1118,7 +1118,7 @@ export async function revokeAgentCredential(
 }
 
 export async function revokeHumanSession(env: Env, request: Request): Promise<void> {
-  const token = parseCookies(request).get("frank_session");
+  const token = parseCookies(request).get("meina_session");
   if (!token) return;
   const hash = await hashToken(token);
   await env.DIRECTORY.prepare(`
@@ -1130,7 +1130,7 @@ export async function revokeHumanSession(env: Env, request: Request): Promise<vo
 
 export function sessionCookie(token: string): string {
   return [
-    `frank_session=${encodeURIComponent(token)}`,
+    `meina_session=${encodeURIComponent(token)}`,
     "Path=/",
     "HttpOnly",
     "Secure",
@@ -1141,7 +1141,7 @@ export function sessionCookie(token: string): string {
 
 export function clearSessionCookie(): string {
   return [
-    "frank_session=",
+    "meina_session=",
     "Path=/",
     "HttpOnly",
     "Secure",
@@ -1747,7 +1747,7 @@ export async function recordOAuthGrant(
 /**
  * Who is approving an OAuth app: with Cloudflare Access required, the user
  * whose verified email is the Access email; otherwise (local dev, tests) the
- * user behind the frank_session cookie.
+ * user behind the meina_session cookie.
  */
 export async function consentUser(
   env: Env,
@@ -1763,7 +1763,7 @@ export async function consentUser(
       .first<{ id: string }>();
     return user ? { userId: user.id, email } : null;
   }
-  const sessionToken = parseCookies(request).get("frank_session");
+  const sessionToken = parseCookies(request).get("meina_session");
   if (!sessionToken) return null;
   const row = await env.DIRECTORY.prepare(`
     SELECT u.id AS userId, u.email_normalized AS email

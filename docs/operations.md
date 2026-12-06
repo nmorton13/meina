@@ -26,7 +26,7 @@ For local iteration, run the Worker against a local D1 with `wrangler dev --loca
 npm run dev:cloud
 ```
 
-The `test:helper` suite (`node tests/frank-cloud-helper.test.js`) already boots a local `wrangler dev` instance and exercises the `frank-cloud-post.sh` helper end-to-end, so local Worker behavior is covered by `npm test`.
+The `test:helper` suite (`node tests/meina-helper.test.js`) already boots a local `wrangler dev` instance and exercises the `meina.sh` helper end-to-end, so local Worker behavior is covered by `npm test`.
 
 ## Running-service checks
 
@@ -39,9 +39,9 @@ export FRANK_CLOUD_BASE="https://meina.frankagent.dev"
 Check the health endpoint and the hosted skill:
 
 ```bash
-curl -fsS "$FRANK_CLOUD_BASE/health"
-curl -fsS "$FRANK_CLOUD_BASE/skills/frank-cloud/SKILL.md"
-curl -fsS "$FRANK_CLOUD_BASE/skills/frank-cloud/frank-cloud-post.sh"
+curl -fsS "$MEINA_BASE/health"
+curl -fsS "$MEINA_BASE/skills/meina/SKILL.md"
+curl -fsS "$MEINA_BASE/skills/meina/meina.sh"
 ```
 
 Open the dashboard in a browser and verify a workspace can be claimed, that claim/login email verification works, and that a todo/blocker created by an agent can be closed from the dashboard.

@@ -1,57 +1,68 @@
 #!/usr/bin/env bash
-# frank-cloud-post.sh — remote helper for the Meina (formerly Frank Cloud) Workers API.
+# meina.sh — remote helper for the Meina Workers API.
 # Workspace-scoped, agent-authenticated, idempotent writes.
 #
 # Requires:
-#   FRANK_CLOUD_BASE   e.g. https://meina.frankagent.dev
-#   FRANK_CLOUD_WS     workspace id, e.g. wsp_...
-#   FRANK_CLOUD_TOKEN  agent credential token, e.g. frank_agent_...
+#   MEINA_BASE   e.g. https://meina.frankagent.dev
+#   MEINA_WS     workspace id, e.g. wsp_...
+#   MEINA_TOKEN  agent credential token, e.g. meina_agent_...
 #
-# Credentials may also be stored in the XDG config file ~/.config/frank/frankrc
-# (a plain shell snippet that exports the three FRANK_CLOUD_* variables). This
-# helper sources it automatically, so an agent that has run setup once can rely
-# on the file without re-exporting the variables in every shell.
+# Credentials may also be stored in the XDG config file ~/.config/meina/meinarc
+# (a plain shell snippet that exports the three MEINA_* variables). This helper
+# sources it automatically, so an agent that has run setup once can rely on the
+# file without re-exporting the variables in every shell.
 set -euo pipefail
 
 # --- Auto-load XDG credentials (silent; only applies when the file exists) ---
-# Per-agent config convention: when FRANK_PROFILE is set (e.g. "codex"), the
-# helper reads ~/.config/frank/<FRANK_PROFILE>/frankrc so each agent keeps its
-# own credential without clobbering another's. When unset, it falls back to the
-# shared ~/.config/frank/frankrc (so an unprofiled agent keeps working).
-_FRANK_DIR="${XDG_CONFIG_HOME:-${HOME:-}/.config}/frank"
-_FRANK_RC="${_FRANK_DIR}/frankrc"
-if [[ -n "${FRANK_PROFILE:-}" ]]; then
-  _FRANK_RC="${_FRANK_DIR}/${FRANK_PROFILE}/frankrc"
-fi
-if [[ -f "$_FRANK_RC" ]]; then
+# Per-agent config convention: when MEINA_PROFILE is set (e.g. "codex"), the
+# helper reads ~/.config/meina/<MEINA_PROFILE>/meinarc so each agent keeps its
+# own credential without clobbering another's. When unset, it reads the shared
+# ~/.config/meina/meinarc.
+#
+# Installs made before the rename used FRANK_PROFILE, FRANK_CLOUD_* variables
+# and ~/.config/frank/[<profile>/]frankrc. Those are still read when the new
+# ones are absent, so existing agents keep working without changes.
+MEINA_PROFILE="${MEINA_PROFILE:-${FRANK_PROFILE:-}}"
+_CONFIG_HOME="${XDG_CONFIG_HOME:-${HOME:-}/.config}"
+_MEINA_DIR="${_CONFIG_HOME}/meina"
+_MEINA_RC="${_MEINA_DIR}/${MEINA_PROFILE:+${MEINA_PROFILE}/}meinarc"
+_LEGACY_RC="${_CONFIG_HOME}/frank/${MEINA_PROFILE:+${MEINA_PROFILE}/}frankrc"
+if [[ -f "$_MEINA_RC" ]]; then
   # shellcheck disable=SC1090
-  . "$_FRANK_RC"
+  . "$_MEINA_RC"
+elif [[ -f "$_LEGACY_RC" ]]; then
+  # shellcheck disable=SC1090
+  . "$_LEGACY_RC"
 fi
+MEINA_BASE="${MEINA_BASE:-${FRANK_CLOUD_BASE:-}}"
+MEINA_WS="${MEINA_WS:-${FRANK_CLOUD_WS:-}}"
+MEINA_TOKEN="${MEINA_TOKEN:-${FRANK_CLOUD_TOKEN:-}}"
+MEINA_IDEM_KEY="${MEINA_IDEM_KEY:-${FRANK_IDEM_KEY:-}}"
 
 usage() {
   cat >&2 <<'USAGE'
 Usage:
-  frank-cloud-post.sh bootstrap [displayName] [timeZone] [agentLabel] [email]
-  frank-cloud-post.sh redeem <setup-url>   # redeem a dashboard 'Add agent' setup link into frankrc
-  frank-cloud-post.sh <note|status|active|todo|blocker|done|decision|session> <text> [project] [tag ...]
-  frank-cloud-post.sh close <entry-id>
-  frank-cloud-post.sh backup [outfile.json]   # full untruncated portable dump (default stdout)
-  frank-cloud-post.sh list [--type TYPE] [--project PROJECT] [--status STATUS] [--limit N]
-  frank-cloud-post.sh open
-  frank-cloud-post.sh status-view
-  frank-cloud-post.sh projects [--all] [--limit N] [--offset N]
-  frank-cloud-post.sh history <project>
-  frank-cloud-post.sh summary [today|yesterday|YYYY-MM-DD]
-  frank-cloud-post.sh project rename <project> <new-name>
-  frank-cloud-post.sh project merge <from-project> <to-project>
-  frank-cloud-post.sh project archive <project>
-  frank-cloud-post.sh project inactive <project>
-  frank-cloud-post.sh remote-check
-  frank-cloud-post.sh self-test
-  frank-cloud-post.sh skill-update   # fetch the latest hosted skill + helper
+  meina.sh bootstrap [displayName] [timeZone] [agentLabel] [email]
+  meina.sh redeem <setup-url>   # redeem a dashboard 'Add agent' setup link into meinarc
+  meina.sh <note|status|active|todo|blocker|done|decision|session> <text> [project] [tag ...]
+  meina.sh close <entry-id>
+  meina.sh backup [outfile.json]   # full untruncated portable dump (default stdout)
+  meina.sh list [--type TYPE] [--project PROJECT] [--status STATUS] [--limit N]
+  meina.sh open
+  meina.sh status-view
+  meina.sh projects [--all] [--limit N] [--offset N]
+  meina.sh history <project>
+  meina.sh summary [today|yesterday|YYYY-MM-DD]
+  meina.sh project rename <project> <new-name>
+  meina.sh project merge <from-project> <to-project>
+  meina.sh project archive <project>
+  meina.sh project inactive <project>
+  meina.sh remote-check
+  meina.sh self-test
+  meina.sh skill-update   # fetch the latest hosted skill + helper
 
-For bootstrap and redeem: only FRANK_CLOUD_BASE is required.
-For all other commands: FRANK_CLOUD_BASE, FRANK_CLOUD_WS, and FRANK_CLOUD_TOKEN must be set.
+For bootstrap and redeem: only MEINA_BASE is required.
+For all other commands: MEINA_BASE, MEINA_WS, and MEINA_TOKEN must be set.
 USAGE
 }
 
@@ -69,7 +80,7 @@ require_secure_url() {
     [[ "$url" =~ ^https://. ]] && return 0
     [[ "$url" =~ $loopback ]] && return 0
   fi
-  echo "frank-cloud: ${what} must use https:// (plain http is only allowed for localhost)" >&2
+  echo "meina: ${what} must use https:// (plain http is only allowed for localhost)" >&2
   exit 1
 }
 
@@ -77,14 +88,14 @@ TYPE="${1:-}"
 if [[ -z "$TYPE" ]]; then usage; exit 2; fi
 shift
 
-# Bootstrap command — needs only FRANK_CLOUD_BASE.
+# Bootstrap command — needs only MEINA_BASE.
 if [[ "$TYPE" == "bootstrap" ]]; then
-  BASE="${FRANK_CLOUD_BASE:-}"
+  BASE="${MEINA_BASE:-}"
   if [[ -z "$BASE" ]]; then
-    echo "FRANK_CLOUD_BASE must be set" >&2
+    echo "MEINA_BASE must be set" >&2
     exit 1
   fi
-  require_secure_url "$BASE" "FRANK_CLOUD_BASE"
+  require_secure_url "$BASE" "MEINA_BASE"
   BASE="${BASE%/}"
   DISP="${1:-}"
   TIMEZ="${2:-UTC}"
@@ -92,7 +103,7 @@ if [[ "$TYPE" == "bootstrap" ]]; then
   EMAIL="${4:-}"
   # This key protects replay of the one-time credential response. Keep it
   # unguessable and reuse it only when retrying this same bootstrap operation.
-  IDEM_KEY="${FRANK_BOOTSTRAP_IDEM_KEY:-bootstrap-$(node -e 'process.stdout.write(crypto.randomUUID())')}"
+  IDEM_KEY="${MEINA_BOOTSTRAP_IDEM_KEY:-bootstrap-$(node -e 'process.stdout.write(crypto.randomUUID())')}"
   PAYLOAD="$(node - "$LABL" "$DISP" "$TIMEZ" "$EMAIL" <<'NODE'
 const [, , agentLabel, displayName, timeZone, email] = process.argv;
 const payload = { agentLabel };
@@ -108,7 +119,7 @@ NODE
     -H "Idempotency-Key: ${IDEM_KEY}" \
     -d "${PAYLOAD}"; then
     echo "Bootstrap failed. This deployment may not allow public sign-up (meina.frankagent.dev does not)." >&2
-    echo "Ask the owner for a setup link (dashboard: Agents -> Add agent), then run: frank-cloud-post.sh redeem \"<setup-url>\"" >&2
+    echo "Ask the owner for a setup link (dashboard: Agents -> Add agent), then run: meina.sh redeem \"<setup-url>\"" >&2
     exit 1
   fi
   printf '\n'
@@ -118,33 +129,33 @@ fi
 # Redeem a dashboard 'Add agent' setup link into the XDG config file. The link
 # is single-use and short-lived; the response returns the write credential once.
 if [[ "$TYPE" == "redeem" ]]; then
-  BASE="${FRANK_CLOUD_BASE:-}"
+  BASE="${MEINA_BASE:-}"
   if [[ -z "$BASE" ]]; then
-    echo "FRANK_CLOUD_BASE must be set" >&2
+    echo "MEINA_BASE must be set" >&2
     exit 1
   fi
-  require_secure_url "$BASE" "FRANK_CLOUD_BASE"
+  require_secure_url "$BASE" "MEINA_BASE"
   BASE="${BASE%/}"
   URL="${1:-}"
   if [[ -z "$URL" ]]; then
-    echo "Usage: frank-cloud-post.sh redeem <setup-url>" >&2
+    echo "Usage: meina.sh redeem <setup-url>" >&2
     exit 2
   fi
   # The URL is either the full https://host/a/token or just the /a/token path.
-  # A bare path is resolved against FRANK_CLOUD_BASE; either way the request
+  # A bare path is resolved against MEINA_BASE; either way the request
   # returns the write credential, so it must stay on HTTPS.
   case "$URL" in
     /*) SETUP_URL="${BASE}${URL}" ;;
     *) SETUP_URL="$URL" ;;
   esac
   require_secure_url "$SETUP_URL" "The setup link"
-  # The credential is saved against FRANK_CLOUD_BASE, so the link must come from
-  # that same Frank; a link to any other host could hand back a credential (and
-  # frankrc contents) that the base never issued.
+  # The credential is saved against MEINA_BASE, so the link must come from
+  # that same deployment; a link to any other host could hand back a credential (and
+  # meinarc contents) that the base never issued.
   case "$SETUP_URL" in
     "$BASE"/a/?*) ;;
     *)
-      echo "frank-cloud: the setup link must be on FRANK_CLOUD_BASE (${BASE}/a/...)" >&2
+      echo "meina: the setup link must be on MEINA_BASE (${BASE}/a/...)" >&2
       exit 1
       ;;
   esac
@@ -157,47 +168,47 @@ if [[ "$TYPE" == "redeem" ]]; then
     exit 1
   fi
   # These values end up in a sourced shell file and a directory name, so accept
-  # only the shapes Frank issues.
-  if [[ ! "$WS" =~ ^wsp_[A-Za-z0-9-]+$ || ! "$TOKEN" =~ ^frank_agent_[A-Za-z0-9_-]+$ ]] ||
+  # only the shapes Meina issues (tokens issued before the rename start frank_agent_).
+  if [[ ! "$WS" =~ ^wsp_[A-Za-z0-9-]+$ || ! "$TOKEN" =~ ^(meina|frank)_agent_[A-Za-z0-9_-]+$ ]] ||
      [[ -n "$LABEL" && ! "$LABEL" =~ ^[a-z0-9_-]+$ ]]; then
     echo "Redeem failed: setup link returned an unexpected credential format" >&2
     exit 1
   fi
   # The credential's profile is derived from its label (e.g. label "codex" ->
-  # ~/.config/frank/codex/frankrc), so the human never has to set FRANK_PROFILE.
-  # An explicit FRANK_PROFILE still overrides (useful for unusual layouts).
-  PROFILE="${FRANK_PROFILE:-${LABEL}}"
+  # ~/.config/meina/codex/meinarc), so the human never has to set MEINA_PROFILE.
+  # An explicit MEINA_PROFILE still overrides (useful for unusual layouts).
+  PROFILE="${MEINA_PROFILE:-${LABEL}}"
   if [[ -z "$PROFILE" ]]; then
     echo "Redeem failed: no agent label in response to derive the profile from" >&2
     exit 1
   fi
-  RC_DIR="${XDG_CONFIG_HOME:-${HOME:-}/.config}/frank/${PROFILE}"
+  RC_DIR="${XDG_CONFIG_HOME:-${HOME:-}/.config}/meina/${PROFILE}"
   mkdir -p "$RC_DIR"
   umask 077
-  printf 'export FRANK_CLOUD_BASE=%q\nexport FRANK_CLOUD_WS=%q\nexport FRANK_CLOUD_TOKEN=%q\n' \
-    "$BASE" "$WS" "$TOKEN" > "$RC_DIR/frankrc"
-  printf 'Redeemed. Wrote %s/frankrc (mode 600).\n' "$RC_DIR" >&2
+  printf 'export MEINA_BASE=%q\nexport MEINA_WS=%q\nexport MEINA_TOKEN=%q\n' \
+    "$BASE" "$WS" "$TOKEN" > "$RC_DIR/meinarc"
+  printf 'Redeemed. Wrote %s/meinarc (mode 600).\n' "$RC_DIR" >&2
   # Remind the agent to persist its identity for future runs.
-  printf 'Set FRANK_PROFILE=%s in this agent'\''s own per-agent config (not a shared global shell file like ~/.zshrc) so future runs load its own credential.\n' "$PROFILE" >&2
+  printf 'Set MEINA_PROFILE=%s in this agent'\''s own per-agent config (not a shared global shell file like ~/.zshrc) so future runs load its own credential.\n' "$PROFILE" >&2
   printf '%s\n' "$RESPONSE"
   exit 0
 fi
 
 # All other commands need the full env.
-if [[ -z "${FRANK_CLOUD_BASE:-}" || -z "${FRANK_CLOUD_WS:-}" || -z "${FRANK_CLOUD_TOKEN:-}" ]]; then
-  echo "FRANK_CLOUD_BASE, FRANK_CLOUD_WS, and FRANK_CLOUD_TOKEN must all be set" >&2
+if [[ -z "${MEINA_BASE:-}" || -z "${MEINA_WS:-}" || -z "${MEINA_TOKEN:-}" ]]; then
+  echo "MEINA_BASE, MEINA_WS, and MEINA_TOKEN must all be set" >&2
   exit 1
 fi
 
 # Every later command sends the bearer token or (skill-update) installs code from BASE.
-require_secure_url "$FRANK_CLOUD_BASE" "FRANK_CLOUD_BASE"
+require_secure_url "$MEINA_BASE" "MEINA_BASE"
 
-BASE="${FRANK_CLOUD_BASE%/}"
-WS="${FRANK_CLOUD_WS}"
-TOKEN="${FRANK_CLOUD_TOKEN}"
+BASE="${MEINA_BASE%/}"
+WS="${MEINA_WS}"
+TOKEN="${MEINA_TOKEN}"
 
-# A fresh idempotency key per invocation. For retry-safe writes, set FRANK_IDEM_KEY.
-IDEM_KEY="${FRANK_IDEM_KEY:-$(uuidgen 2>/dev/null || cat /proc/sys/kernel/random/uuid 2>/dev/null || echo "key-$(date +%s)-$$")}"
+# A fresh idempotency key per invocation. For retry-safe writes, set MEINA_IDEM_KEY.
+IDEM_KEY="${MEINA_IDEM_KEY:-$(uuidgen 2>/dev/null || cat /proc/sys/kernel/random/uuid 2>/dev/null || echo "key-$(date +%s)-$$")}"
 
 urlencode() {
   node -e 'process.stdout.write(encodeURIComponent(process.argv[1] || ""))' "$1"
@@ -214,7 +225,7 @@ process.stdout.write(JSON.stringify({
   type, text,
   project: project || undefined,
   tags: JSON.parse(tagsJson || '[]'),
-  source: 'frank-cloud-skill'
+  source: 'meina-skill'
 }));
 NODE
 }
@@ -251,8 +262,8 @@ api_post() {
 # at most once per day (cached locally) and print a non-blocking notice to
 # stderr if a newer version is available. The agent/human can then run
 # `skill-update` to refresh. This never blocks or fails a write.
-SKILL_VERSION="2.5.0"
-SKILL_CACHE="${XDG_CONFIG_HOME:-${HOME:-}/.config}/frank/.skill-version"
+SKILL_VERSION="3.0.0"
+SKILL_CACHE="${XDG_CONFIG_HOME:-${HOME:-}/.config}/meina/.skill-version"
 SKILL_UPDATE_INTERVAL_SECONDS=86400  # 24h
 
 # Resolve this helper's own directory (works whether invoked by path or via $PATH).
@@ -276,7 +287,7 @@ _helper_path() {
 
 # Fetch the hosted skill version string (e.g. "2.1.0") or empty on failure.
 _hosted_skill_version() {
-  curl -fsS --max-time 10 "${BASE}/skills/frank-cloud/SKILL.md" 2>/dev/null \
+  curl -fsS --max-time 10 "${BASE}/skills/meina/SKILL.md" 2>/dev/null \
     | sed -n 's/^version:[[:space:]]*//p' | head -1
 }
 
@@ -294,8 +305,8 @@ maybe_check_skill_update() {
   hosted="$(_hosted_skill_version)"
   [[ -n "$hosted" ]] || return 0
   if [[ "$hosted" != "$SKILL_VERSION" ]]; then
-    printf 'frank-cloud: a newer skill version (%s) is available (installed %s).\n' "$hosted" "$SKILL_VERSION" >&2
-    printf 'frank-cloud: run `frank-cloud-post.sh skill-update` to refresh, or ask your agent to update.\n' >&2
+    printf 'meina: a newer skill version (%s) is available (installed %s).\n' "$hosted" "$SKILL_VERSION" >&2
+    printf 'meina: run `meina.sh skill-update` to refresh, or ask your agent to update.\n' >&2
   fi
 }
 
@@ -321,26 +332,26 @@ skill_update() {
   tmp_helper="$(mktemp)"
   # Clean up temp files on exit. Use a fixed trap that doesn't reference
   # locals (which are unset by the time EXIT runs under `set -u`).
-  trap 'rm -f "${FRANK_TMP_SKILL:-}" "${FRANK_TMP_HELPER:-}"' EXIT
-  FRANK_TMP_SKILL="$tmp_skill"
-  FRANK_TMP_HELPER="$tmp_helper"
-  if ! curl -fsS --max-time 20 "${BASE}/skills/frank-cloud/SKILL.md" -o "$tmp_skill"; then
-    echo "frank-cloud: failed to fetch hosted SKILL.md" >&2
+  trap 'rm -f "${MEINA_TMP_SKILL:-}" "${MEINA_TMP_HELPER:-}"' EXIT
+  MEINA_TMP_SKILL="$tmp_skill"
+  MEINA_TMP_HELPER="$tmp_helper"
+  if ! curl -fsS --max-time 20 "${BASE}/skills/meina/SKILL.md" -o "$tmp_skill"; then
+    echo "meina: failed to fetch hosted SKILL.md" >&2
     return 1
   fi
-  if ! curl -fsS --max-time 20 "${BASE}/skills/frank-cloud/frank-cloud-post.sh" -o "$tmp_helper"; then
-    echo "frank-cloud: failed to fetch hosted helper" >&2
+  if ! curl -fsS --max-time 20 "${BASE}/skills/meina/meina.sh" -o "$tmp_helper"; then
+    echo "meina: failed to fetch hosted helper" >&2
     return 1
   fi
   if ! head -1 "$tmp_helper" | grep -q '^#!/usr/bin/env bash'; then
-    echo "frank-cloud: refusing to install a helper that is not a bash script" >&2
+    echo "meina: refusing to install a helper that is not a bash script" >&2
     return 1
   fi
   cp "$tmp_skill" "$skill_root/SKILL.md"
   cp "$tmp_helper" "$helper_path"
   chmod +x "$helper_path"
   rm -f "$SKILL_CACHE"
-  echo "frank-cloud: skill updated to $(sed -n 's/^version:[[:space:]]*//p' "$skill_root/SKILL.md" | head -1)"
+  echo "meina: skill updated to $(sed -n 's/^version:[[:space:]]*//p' "$skill_root/SKILL.md" | head -1)"
 }
 
 if [[ "$TYPE" == "skill-update" ]]; then
@@ -351,20 +362,20 @@ fi
 if [[ "$TYPE" == "remote-check" ]]; then
   curl -fsS "${BASE}/health" >/dev/null
   api_get "/open" >/dev/null
-  printf 'frank-cloud [remote] check passed: %s (workspace %s)\n' "${BASE}" "${WS}"
+  printf 'meina [remote] check passed: %s (workspace %s)\n' "${BASE}" "${WS}"
   exit 0
 fi
 
 if [[ "$TYPE" == "self-test" ]]; then
-  MARKER="frank-cloud-selftest-$(date +%s)-$$"
-  TEXT="Frank Cloud self-test at $(date -u +%Y-%m-%dT%H:%M:%SZ) marker=${MARKER}"
-  IDEM_KEY="selftest-${IDEM_KEY}" api_post "/entries" "$(json_entry_payload note "$TEXT" 'Frank Cloud Self Test' selftest)"
-  RESP="$(api_get "/entries?project=$(urlencode 'Frank Cloud Self Test')&limit=5")"
+  MARKER="meina-selftest-$(date +%s)-$$"
+  TEXT="Meina self-test at $(date -u +%Y-%m-%dT%H:%M:%SZ) marker=${MARKER}"
+  IDEM_KEY="selftest-${IDEM_KEY}" api_post "/entries" "$(json_entry_payload note "$TEXT" 'Meina Self Test' selftest)"
+  RESP="$(api_get "/entries?project=$(urlencode 'Meina Self Test')&limit=5")"
   if printf '%s' "$RESP" | grep -q "$MARKER"; then
-    printf 'frank-cloud [remote] self-test passed: marker %s verified\n' "$MARKER"
+    printf 'meina [remote] self-test passed: marker %s verified\n' "$MARKER"
     exit 0
   fi
-  echo "frank-cloud [remote] self-test FAILED: marker not found" >&2
+  echo "meina [remote] self-test FAILED: marker not found" >&2
   exit 1
 fi
 
@@ -400,7 +411,7 @@ if [[ "$TYPE" == "backup" ]]; then
   if [[ -n "$OUTFILE" ]]; then
     curl -fsS -H "Authorization: Bearer ${TOKEN}" \
       "${BASE}/v1/workspaces/${WS}/export?full=1" -o "$OUTFILE"
-    printf 'frank-cloud: wrote full backup to %s\n' "$OUTFILE" >&2
+    printf 'meina: wrote full backup to %s\n' "$OUTFILE" >&2
   else
     curl -fsS -H "Authorization: Bearer ${TOKEN}" \
       "${BASE}/v1/workspaces/${WS}/export?full=1"

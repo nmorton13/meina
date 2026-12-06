@@ -5,7 +5,7 @@ import { requestClaimVerification } from "../../src/cloud/directory";
 import type { TransactionalEmail } from "../../src/cloud/email";
 import worker from "../../src/cloud/index";
 
-const ORIGIN = "https://frank.test";
+const ORIGIN = "https://meina.test";
 const BOOTSTRAP_TOKEN = "test-bootstrap-token-for-tests-only";
 const REDIRECT = "https://client.example/callback";
 
@@ -29,7 +29,7 @@ async function bootstrap(label: string): Promise<Workspace> {
   return (await response.json()) as Workspace;
 }
 
-/** Claims the workspace and returns the owner's frank_session cookie. */
+/** Claims the workspace and returns the owner's meina_session cookie. */
 async function ownerCookie(ws: Workspace): Promise<string> {
   let delivered: TransactionalEmail | undefined;
   await requestClaimVerification(env, ws.claim.token, `owner-${crypto.randomUUID()}@example.com`, ORIGIN, async (m) => {

@@ -610,7 +610,7 @@ document.querySelector("#export-button")?.addEventListener("click", async () => 
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `frank-backup-${workspaceId}.json`;
+    a.download = `meina-backup-${workspaceId}.json`;
     document.body.appendChild(a);
     a.click();
     a.remove();

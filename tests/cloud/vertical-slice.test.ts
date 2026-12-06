@@ -15,7 +15,7 @@ interface BootstrapBody {
 const BOOTSTRAP_TOKEN = "test-bootstrap-token-for-tests-only";
 
 async function bootstrap(label: string): Promise<BootstrapBody> {
-  const response = await exports.default.fetch("https://frank.test/v1/workspaces", {
+  const response = await exports.default.fetch("https://meina.test/v1/workspaces", {
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -42,7 +42,7 @@ async function claimEmailFor(
     env,
     workspace.claim.token,
     email,
-    "https://frank.test",
+    "https://meina.test",
     async (message) => {
       delivered = message;
     },
@@ -52,7 +52,7 @@ async function claimEmailFor(
 }
 
 function linkFrom(message: TransactionalEmail, route: "verify" | "login"): string {
-  const match = message.text.match(new RegExp(`https://frank\\.test/${route}#token=[^\\s]+`));
+  const match = message.text.match(new RegExp(`https://meina\\.test/${route}#token=[^\\s]+`));
   if (!match) throw new Error(`${route} link was not present in email`);
   return match[0];
 }
@@ -62,7 +62,7 @@ async function consumeLink(url: string): Promise<{ response: Response; cookie: s
   const token = new URLSearchParams(parsed.hash.slice(1)).get("token");
   const isClaim = parsed.pathname === "/verify";
   const response = await exports.default.fetch(
-    isClaim ? "https://frank.test/v1/claim-sessions" : "https://frank.test/v1/login-sessions",
+    isClaim ? "https://meina.test/v1/claim-sessions" : "https://meina.test/v1/login-sessions",
     {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -71,11 +71,11 @@ async function consumeLink(url: string): Promise<{ response: Response; cookie: s
   );
   expect(response.status).toBe(200);
   const cookie = response.headers.get("set-cookie")?.split(";", 1)[0];
-  expect(cookie).toMatch(/^frank_session=/);
+  expect(cookie).toMatch(/^meina_session=/);
   return { response, cookie: cookie! };
 }
 
-describe("Frank Cloud first vertical slice", () => {
+describe("Meina first vertical slice", () => {
   it("releases a claim reservation when email delivery fails", async () => {
     const workspace = await bootstrap("Delivery retry");
     await expect(
@@ -83,7 +83,7 @@ describe("Frank Cloud first vertical slice", () => {
         env,
         workspace.claim.token,
         "retry@example.com",
-        "https://frank.test",
+        "https://meina.test",
         async () => {
           throw new Error("simulated delivery failure");
         },
@@ -102,7 +102,7 @@ describe("Frank Cloud first vertical slice", () => {
 
   it("routes claim email through the local Email Service binding without creating a session", async () => {
     const workspace = await bootstrap("Email binding");
-    const response = await exports.default.fetch("https://frank.test/v1/claims", {
+    const response = await exports.default.fetch("https://meina.test/v1/claims", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
@@ -122,7 +122,7 @@ describe("Frank Cloud first vertical slice", () => {
     expect(attempt?.status).toBe("sent");
 
     const unknownLogin = await exports.default.fetch(
-      "https://frank.test/v1/login-links",
+      "https://meina.test/v1/login-links",
       {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -141,7 +141,7 @@ describe("Frank Cloud first vertical slice", () => {
         env,
         workspace.claim.token,
         email,
-        "https://frank.test",
+        "https://meina.test",
         async (message) => {
           delivered.push(message);
         },
@@ -176,8 +176,8 @@ describe("Frank Cloud first vertical slice", () => {
 
   it("supports one-time claim, scoped replay-safe todo writes, human completion, export, and revocation", async () => {
     const first = await bootstrap("First");
-    expect(first.agentCredential.token).toMatch(/^frank_agent_/);
-    expect(first.claim.token).toMatch(/^frank_claim_/);
+    expect(first.agentCredential.token).toMatch(/^meina_agent_/);
+    expect(first.claim.token).toMatch(/^meina_claim_/);
     expect(first.claim.url).toContain(encodeURIComponent(first.claim.token));
 
     const claimPage = await exports.default.fetch(first.claim.url);
@@ -205,7 +205,7 @@ describe("Frank Cloud first vertical slice", () => {
     const cookie = verification.cookie;
     const verificationUrl = new URL(linkFrom(verificationEmail, "verify"));
     const reusedVerification = await exports.default.fetch(
-      "https://frank.test/v1/claim-sessions",
+      "https://meina.test/v1/claim-sessions",
       {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -223,7 +223,7 @@ describe("Frank Cloud first vertical slice", () => {
       .first<{ verifiedAt: string | null }>();
     expect(verifiedUser?.verifiedAt).toBeTruthy();
 
-    const reusedClaim = await exports.default.fetch("https://frank.test/v1/claims", {
+    const reusedClaim = await exports.default.fetch("https://meina.test/v1/claims", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
@@ -237,7 +237,7 @@ describe("Frank Cloud first vertical slice", () => {
       type: "todo",
       text: "Document the agent setup flow",
       title: "Write setup guide",
-      project: "Frank Cloud",
+      project: "Meina Cloud",
       tags: ["docs", "launch"],
       source: "agent:test-suite",
     };
@@ -247,7 +247,7 @@ describe("Frank Cloud first vertical slice", () => {
       "idempotency-key": "session-42-todo-1",
     };
     const created = await exports.default.fetch(
-      `https://frank.test/v1/workspaces/${first.workspace.id}/entries`,
+      `https://meina.test/v1/workspaces/${first.workspace.id}/entries`,
       { method: "POST", headers: createHeaders, body: JSON.stringify(todoBody) },
     );
     expect(created.status).toBe(201);
@@ -256,11 +256,11 @@ describe("Frank Cloud first vertical slice", () => {
       replayed: boolean;
     };
     expect(createdBody.replayed).toBe(false);
-    expect(createdBody.entry.projectRaw).toBe("Frank Cloud");
+    expect(createdBody.entry.projectRaw).toBe("Meina Cloud");
     expect(createdBody.entry.actorId).toBe(first.agentCredential.id);
 
     const replayed = await exports.default.fetch(
-      `https://frank.test/v1/workspaces/${first.workspace.id}/entries`,
+      `https://meina.test/v1/workspaces/${first.workspace.id}/entries`,
       { method: "POST", headers: createHeaders, body: JSON.stringify(todoBody) },
     );
     expect(replayed.status).toBe(200);
@@ -270,7 +270,7 @@ describe("Frank Cloud first vertical slice", () => {
     });
 
     const conflict = await exports.default.fetch(
-      `https://frank.test/v1/workspaces/${first.workspace.id}/entries`,
+      `https://meina.test/v1/workspaces/${first.workspace.id}/entries`,
       {
         method: "POST",
         headers: createHeaders,
@@ -281,7 +281,7 @@ describe("Frank Cloud first vertical slice", () => {
 
     const second = await bootstrap("Second");
     const crossWorkspace = await exports.default.fetch(
-      `https://frank.test/v1/workspaces/${second.workspace.id}/entries`,
+      `https://meina.test/v1/workspaces/${second.workspace.id}/entries`,
       {
         method: "POST",
         headers: { ...createHeaders, "idempotency-key": "cross-workspace" },
@@ -293,7 +293,7 @@ describe("Frank Cloud first vertical slice", () => {
     const secondVerificationEmail = await claimEmailFor(second, "owner@example.com");
     const secondVerification = await consumeLink(linkFrom(secondVerificationEmail, "verify"));
     const verifiedEmailLinksOwnedWorkspaces = await exports.default.fetch(
-      `https://frank.test/w/${first.workspace.id}`,
+      `https://meina.test/w/${first.workspace.id}`,
       { headers: { cookie: secondVerification.cookie } },
     );
     expect(verifiedEmailLinksOwnedWorkspaces.status).toBe(200);
@@ -302,7 +302,7 @@ describe("Frank Cloud first vertical slice", () => {
     await requestLoginLink(
       env,
       "owner@example.com",
-      "https://frank.test",
+      "https://meina.test",
       async (message) => {
         loginMessage = message;
       },
@@ -310,12 +310,12 @@ describe("Frank Cloud first vertical slice", () => {
     expect(loginMessage).toBeTruthy();
     const login = await consumeLink(linkFrom(loginMessage!, "login"));
     const loginPageAccess = await exports.default.fetch(
-      `https://frank.test/w/${first.workspace.id}`,
+      `https://meina.test/w/${first.workspace.id}`,
       { headers: { cookie: login.cookie } },
     );
     expect(loginPageAccess.status).toBe(200);
     const loginUrl = new URL(linkFrom(loginMessage!, "login"));
-    const reusedLogin = await exports.default.fetch("https://frank.test/v1/login-sessions", {
+    const reusedLogin = await exports.default.fetch("https://meina.test/v1/login-sessions", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
@@ -325,20 +325,20 @@ describe("Frank Cloud first vertical slice", () => {
     expect(reusedLogin.status).toBe(410);
 
     const page = await exports.default.fetch(
-      `https://frank.test/w/${first.workspace.id}`,
+      `https://meina.test/w/${first.workspace.id}`,
       { headers: { cookie: cookie! } },
     );
     expect(page.status).toBe(200);
     expect(page.headers.get("content-security-policy")).toContain("default-src 'self'");
     const pageHtml = await page.text();
     expect(pageHtml).toContain("Write setup guide");
-    expect(pageHtml).toContain("/assets/frank.css");
+    expect(pageHtml).toContain("/assets/meina.css");
     expect(pageHtml).toContain("data-open-count>1 open");
     expect(pageHtml).not.toContain("<form");
     expect(pageHtml).not.toContain("textarea");
 
     const crossSiteClose = await exports.default.fetch(
-      `https://frank.test/v1/workspaces/${first.workspace.id}/entries/${createdBody.entry.id}/close`,
+      `https://meina.test/v1/workspaces/${first.workspace.id}/entries/${createdBody.entry.id}/close`,
       {
         method: "PATCH",
         headers: { cookie: cookie!, origin: "https://attacker.example" },
@@ -347,10 +347,10 @@ describe("Frank Cloud first vertical slice", () => {
     expect(crossSiteClose.status).toBe(403);
 
     const closed = await exports.default.fetch(
-      `https://frank.test/v1/workspaces/${first.workspace.id}/entries/${createdBody.entry.id}/close`,
+      `https://meina.test/v1/workspaces/${first.workspace.id}/entries/${createdBody.entry.id}/close`,
       {
         method: "PATCH",
-        headers: { cookie: cookie!, origin: "https://frank.test" },
+        headers: { cookie: cookie!, origin: "https://meina.test" },
       },
     );
     expect(closed.status).toBe(200);
@@ -359,7 +359,7 @@ describe("Frank Cloud first vertical slice", () => {
     });
 
     const exported = await exports.default.fetch(
-      `https://frank.test/v1/workspaces/${first.workspace.id}/export`,
+      `https://meina.test/v1/workspaces/${first.workspace.id}/export`,
       { headers: { cookie: cookie! } },
     );
     expect(exported.status).toBe(200);
@@ -378,16 +378,16 @@ describe("Frank Cloud first vertical slice", () => {
     );
 
     const revoke = await exports.default.fetch(
-      `https://frank.test/v1/workspaces/${first.workspace.id}/agent-credentials/${first.agentCredential.id}/revoke`,
+      `https://meina.test/v1/workspaces/${first.workspace.id}/agent-credentials/${first.agentCredential.id}/revoke`,
       {
         method: "POST",
-        headers: { cookie: cookie!, origin: "https://frank.test" },
+        headers: { cookie: cookie!, origin: "https://meina.test" },
       },
     );
     expect(revoke.status).toBe(200);
 
     const afterRevocation = await exports.default.fetch(
-      `https://frank.test/v1/workspaces/${first.workspace.id}/entries`,
+      `https://meina.test/v1/workspaces/${first.workspace.id}/entries`,
       {
         method: "POST",
         headers: { ...createHeaders, "idempotency-key": "after-revoke" },

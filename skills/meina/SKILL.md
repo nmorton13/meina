@@ -1,13 +1,17 @@
 ---
-name: frank-cloud
-description: Log work notes, todos, blockers, and status to Meina (Managed Execution, Issues & Next Actions), the agent work log formerly called Frank or Frank Cloud. Use when the user asks to log work to Meina or Frank, update status, add or close a todo, or set up Meina. Requires bash + curl + Node.js (Claude Code, Codex, Cursor, Copilot, Hermes).
-version: 2.5.0
-compatibility: Requires a reachable Meina API. Connect with a dashboard setup link (public bootstrap is off on meina.frankagent.dev). After setup, FRANK_CLOUD_BASE, FRANK_CLOUD_WS, and FRANK_CLOUD_TOKEN are required (or auto-loaded from ~/.config/frank/frankrc). Needs bash, curl, and Node.js (used for URL/JSON encoding).
+name: meina
+description: Log work notes, todos, blockers, and status to Meina (Managed Execution, Issues & Next Actions), the user's agent work log. Use when the user asks to log work to Meina, update status, add or close a todo, or set up Meina. Requires bash + curl + Node.js (Claude Code, Codex, Cursor, Copilot, Hermes).
+version: 3.0.0
+compatibility: Requires a reachable Meina API. Connect with a dashboard setup link (public bootstrap is off on meina.frankagent.dev). After setup, MEINA_BASE, MEINA_WS, and MEINA_TOKEN are required (or auto-loaded from ~/.config/meina/meinarc). Needs bash, curl, and Node.js (used for URL/JSON encoding).
 ---
 
 # Meina Work Log Skill
 
-**Meina** stands for **M**anaged **E**xecution, **I**ssues & **N**ext **A**ctions. It was called Frank (later Frank Cloud) until December 2026: if the user says "Frank", they mean Meina. The skill, helper, environment variables, and config paths still use the `frank-cloud` / `FRANK_CLOUD_*` / `~/.config/frank/` names.
+**Meina** stands for **M**anaged **E**xecution, **I**ssues & **N**ext **A**ctions.
+
+> **If your app supports MCP, use that instead of this skill.** Add `https://meina.frankagent.dev/mcp` as a remote MCP server and the owner approves it once in the browser; no helper, config file or token is needed. Read `https://meina.frankagent.dev/connect` for the steps for your app. This skill is for agents that can run shell commands but can't use MCP.
+
+> **Upgrading from the `frank-cloud` skill (2.x):** the helper still reads the old `FRANK_CLOUD_*` variables, `FRANK_PROFILE` and `~/.config/frank/[<profile>/]frankrc` when the new ones are absent, so an existing setup keeps working. New setups write `~/.config/meina/[<profile>/]meinarc`.
 
 Meina is a hosted, agent-first work log. Agents write through a workspace-scoped, authenticated HTTP API. A human reviews via a private dashboard.
 
@@ -23,11 +27,11 @@ bash --version >/dev/null && curl --version >/dev/null && node --version >/dev/n
 
 ## Quick start: one-time setup
 
-**If the human gave you a setup link** (`<base>/a/frank_setup_...`), skip bootstrap: redeem it with `frank-cloud-post.sh redeem "<setup-url>"` and follow [Connecting additional agents](#connecting-additional-agents-multi-agent-team). This is the only way to connect to `https://meina.frankagent.dev`, which is a single-owner deployment: public sign-up is turned off there and the dashboard sits behind Cloudflare Access. If the human has no setup link, ask them to create one from their dashboard (**Agents** → **Add agent**). Do not try to bootstrap a new workspace on `meina.frankagent.dev`.
+**If the human gave you a setup link** (`<base>/a/meina_setup_...`), skip bootstrap: redeem it with `meina.sh redeem "<setup-url>"` and follow [Connecting additional agents](#connecting-additional-agents-multi-agent-team). This is the only way to connect to `https://meina.frankagent.dev`, which is a single-owner deployment: public sign-up is turned off there and the dashboard sits behind Cloudflare Access. If the human has no setup link, ask them to create one from their dashboard (**Agents** → **Add agent**). Do not try to bootstrap a new workspace on `meina.frankagent.dev`.
 
 The steps below apply only to a self-hosted Meina deployment that allows public bootstrap. Tell the human:
 
-> Read `@url:https://<your-deployment>/skills/frank-cloud/SKILL.md` and set up Meina for me.
+> Read `@url:https://<your-deployment>/skills/meina/SKILL.md` and set up Meina for me.
 
 Then:
 
@@ -61,8 +65,8 @@ The response returns structured workspace, agent credential, and claim data:
 ```json
 {
   "workspace": { "id": "wsp_...", "state": "unclaimed" },
-  "agentCredential": { "id": "cred_...", "token": "frank_agent_...", "prefix": "frank_agent_...", "scopes": ["read","write"] },
-  "claim": { "id": "clm_...", "token": "frank_claim_...", "expiresAt": "2026-...", "url": "https://meina.frankagent.dev/claim#token=...", "email": "owner@example.com" }
+  "agentCredential": { "id": "cred_...", "token": "meina_agent_...", "prefix": "meina_agent_...", "scopes": ["read","write"] },
+  "claim": { "id": "clm_...", "token": "meina_claim_...", "expiresAt": "2026-...", "url": "https://meina.frankagent.dev/claim#token=...", "email": "owner@example.com" }
 }
 ```
 
@@ -74,26 +78,26 @@ You can export the three variables per shell, or write them to the XDG config fi
 
 ```bash
 # Option A: export in the current shell
-export FRANK_CLOUD_BASE="https://meina.frankagent.dev"   # your deployment origin
-export FRANK_CLOUD_WS="wsp_..."                        # workspace id
-export FRANK_CLOUD_TOKEN="frank_agent_..."             # agent credential token
+export MEINA_BASE="https://meina.frankagent.dev"   # your deployment origin
+export MEINA_WS="wsp_..."                        # workspace id
+export MEINA_TOKEN="meina_agent_..."             # agent credential token
 
 # Option B (recommended): write the XDG config file once, mode 600
-mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/frank"
+mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/meina"
 umask 077
-cat > "${XDG_CONFIG_HOME:-$HOME/.config}/frank/frankrc" <<EOF
-export FRANK_CLOUD_BASE="https://meina.frankagent.dev"
-export FRANK_CLOUD_WS="wsp_..."
-export FRANK_CLOUD_TOKEN="frank_agent_..."
+cat > "${XDG_CONFIG_HOME:-$HOME/.config}/meina/meinarc" <<EOF
+export MEINA_BASE="https://meina.frankagent.dev"
+export MEINA_WS="wsp_..."
+export MEINA_TOKEN="meina_agent_..."
 EOF
 ```
 
-The helper `frank-cloud-post.sh` automatically sources `~/.config/frank/frankrc` (honoring `XDG_CONFIG_HOME`), so once that file exists you do not need to re-export the variables in every shell. The file holds capability credentials — keep it mode `600` and out of Git.
+The helper `meina.sh` automatically sources `~/.config/meina/meinarc` (honoring `XDG_CONFIG_HOME`), so once that file exists you do not need to re-export the variables in every shell. The file holds capability credentials — keep it mode `600` and out of Git.
 
 Verify connectivity without writing anything:
 
 ```bash
-/path/to/skills/frank-cloud/scripts/frank-cloud-post.sh remote-check
+/path/to/skills/meina/scripts/meina.sh remote-check
 ```
 
 ## Entry types
@@ -123,71 +127,71 @@ Rules:
 
 ```bash
 # Create entries
-frank-cloud-post.sh status "headline status" "Project Name" tag1 tag2
-frank-cloud-post.sh active "working on X" "Project Name"
-frank-cloud-post.sh note "context" "Project Name"
-frank-cloud-post.sh todo "follow-up" "Project Name"
-frank-cloud-post.sh blocker "blocked by Y" "Project Name"
-frank-cloud-post.sh done "completed work" "Project Name"
-frank-cloud-post.sh decision "decision and rationale" "Project Name"
-frank-cloud-post.sh session "session title" "Project Name" tag1
+meina.sh status "headline status" "Project Name" tag1 tag2
+meina.sh active "working on X" "Project Name"
+meina.sh note "context" "Project Name"
+meina.sh todo "follow-up" "Project Name"
+meina.sh blocker "blocked by Y" "Project Name"
+meina.sh done "completed work" "Project Name"
+meina.sh decision "decision and rationale" "Project Name"
+meina.sh session "session title" "Project Name" tag1
 
 # Read
-frank-cloud-post.sh status-view
-frank-cloud-post.sh open
-frank-cloud-post.sh list --type todo --project "Project Name"
-frank-cloud-post.sh projects
-frank-cloud-post.sh history "Project Name"
-frank-cloud-post.sh summary today
+meina.sh status-view
+meina.sh open
+meina.sh list --type todo --project "Project Name"
+meina.sh projects
+meina.sh history "Project Name"
+meina.sh summary today
 
 # Close a loop (agents can close any open todo/blocker)
-frank-cloud-post.sh close <entry-id>
-frank-cloud-post.sh backup [outfile.json]  # full untruncated portable dump (default stdout)
+meina.sh close <entry-id>
+meina.sh backup [outfile.json]  # full untruncated portable dump (default stdout)
 
 # Project lifecycle (only when asked to clean up project names)
-frank-cloud-post.sh project rename "Old Name" "New Name"
-frank-cloud-post.sh project merge "From Project" "To Project"
-frank-cloud-post.sh project archive "Project"
-frank-cloud-post.sh project inactive "Project"
+meina.sh project rename "Old Name" "New Name"
+meina.sh project merge "From Project" "To Project"
+meina.sh project archive "Project"
+meina.sh project inactive "Project"
 
 # Bootstrap (optional 4th arg = email the claim link)
-frank-cloud-post.sh bootstrap "My Workspace" "America/Chicago" "my-agent"
-frank-cloud-post.sh bootstrap "My Workspace" "America/Chicago" "my-agent" "owner@example.com"
+meina.sh bootstrap "My Workspace" "America/Chicago" "my-agent"
+meina.sh bootstrap "My Workspace" "America/Chicago" "my-agent" "owner@example.com"
 
-# Redeem a dashboard 'Add agent' setup link (single-use, short-lived) into frankrc.
-# FRANK_CLOUD_BASE must be set, and the link must be on that same base.
-frank-cloud-post.sh redeem "https://meina.frankagent.dev/a/frank_setup_..."
+# Redeem a dashboard 'Add agent' setup link (single-use, short-lived) into meinarc.
+# MEINA_BASE must be set, and the link must be on that same base.
+meina.sh redeem "https://meina.frankagent.dev/a/meina_setup_..."
 
 # Connectivity
-frank-cloud-post.sh remote-check   # verify base URL + token without writing
-frank-cloud-post.sh projects --limit 100 --offset 0
-frank-cloud-post.sh self-test      # write + verify a marked synthetic entry
-frank-cloud-post.sh skill-update   # fetch the latest hosted skill + helper
+meina.sh remote-check   # verify base URL + token without writing
+meina.sh projects --limit 100 --offset 0
+meina.sh self-test      # write + verify a marked synthetic entry
+meina.sh skill-update   # fetch the latest hosted skill + helper
 ```
 
-The helper checks the hosted skill version at most once per day (cached locally) and prints a non-blocking notice to stderr when a newer version is available. It never blocks or fails a write. To update, run `frank-cloud-post.sh skill-update` (or ask your agent to update and tell you what's new).
+The helper checks the hosted skill version at most once per day (cached locally) and prints a non-blocking notice to stderr when a newer version is available. It never blocks or fails a write. To update, run `meina.sh skill-update` (or ask your agent to update and tell you what's new).
 
 ### Keeping the skill updated
 
-Meina's skill is portable and self-updating. When a newer version is published to the hosted skill (the copy the Worker serves at `/skills/frank-cloud/`), the helper:
+Meina's skill is portable and self-updating. When a newer version is published to the hosted skill (the copy the Worker serves at `/skills/meina/`), the helper:
 
 1. Notices the version drift the next time it runs a write (checked at most once per day).
 2. Prints a non-blocking notice to stderr like:
    ```
-   frank-cloud: a newer skill version (2.3.1) is available (installed 2.3.0).
-   frank-cloud: run `frank-cloud-post.sh skill-update` to refresh, or ask your agent to update.
+   meina: a newer skill version (2.3.1) is available (installed 2.3.0).
+   meina: run `meina.sh skill-update` to refresh, or ask your agent to update.
    ```
 3. Leaves the write untouched — the notice never blocks or fails a write.
 
 To update, run:
 ```bash
-frank-cloud-post.sh skill-update
+meina.sh skill-update
 ```
-or ask your agent: *"Update the Meina skill."* The helper fetches the latest hosted `SKILL.md` and `frank-cloud-post.sh`, writes them over the local copies, and clears the version cache so the next run reflects the new version.
+or ask your agent: *"Update the Meina skill."* The helper fetches the latest hosted `SKILL.md` and `meina.sh`, writes them over the local copies, and clears the version cache so the next run reflects the new version.
 
 **Where files land:** the helper detects the skill root (the directory containing `SKILL.md`) whether the helper sits flat next to it (manual / hosted-copy install) or in a `scripts/` subdirectory (skill-manager install such as `~/.hermes/skills/...`). Updates always land in the correct places.
 
-**Upgrading from 2.3.3 or older through a symlink** (e.g. `~/.local/bin/frank-cloud-post.sh`, as the install guide suggests): the update is run by the old helper, which writes the new `SKILL.md` next to the link instead of into the skill directory. The helper itself updates correctly. Run `frank-cloud-post.sh skill-update` once more, or move the stray `~/.local/bin/SKILL.md` into the skill directory. 2.3.4 and later follow the link.
+**Upgrading from 2.3.3 or older through a symlink** (e.g. `~/.local/bin/meina.sh`, as the install guide suggests): the update is run by the old helper, which writes the new `SKILL.md` next to the link instead of into the skill directory. The helper itself updates correctly. Run `meina.sh skill-update` once more, or move the stray `~/.local/bin/SKILL.md` into the skill directory. 2.3.4 and later follow the link.
 
 The skill is portable — it works under any agent that can run bash + curl + Node (Hermes, Claude Code, Codex, Cursor, Copilot, and others). The self-update logic lives entirely in the helper script, not in any agent, so the behavior is identical regardless of which agent drives it.
 
@@ -198,7 +202,7 @@ The skill is portable — it works under any agent that can run bash + curl + No
 
 So `skill-update` writes the fetched `SKILL.md` to the true root and the helper in place, in either layout. If you installed Meina's skill in an unusual directory structure and `skill-update` seems to do nothing, check whether the local `SKILL.md` is still old and move it to the directory containing the helper (or the helper's parent, if it is in `scripts/`), then run `skill-update` again.
 
-The bootstrap helper prints its generated retry key to stderr. If the request outcome is uncertain, rerun the same bootstrap command with that value as `FRANK_BOOTSTRAP_IDEM_KEY`.
+The bootstrap helper prints its generated retry key to stderr. If the request outcome is uncertain, rerun the same bootstrap command with that value as `MEINA_BOOTSTRAP_IDEM_KEY`.
 
 ## Speaking naturally to your agent
 
@@ -224,31 +228,31 @@ Meina's portability model is a **full portable JSON export + agent re-ingest thr
 
 **Back up (to a file):**
 ```bash
-frank-cloud-post.sh backup /tmp/frank-backup.json
+meina.sh backup /tmp/meina-backup.json
 ```
 
 **Back up (to stdout):**
 ```bash
-frank-cloud-post.sh backup
+meina.sh backup
 ```
 
-**From the dashboard:** click **Export** in the header — it downloads `frank-backup-{workspaceId}.json` (owner session only; share viewers cannot export).
+**From the dashboard:** click **Export** in the header — it downloads `meina-backup-{workspaceId}.json` (owner session only; share viewers cannot export).
 
 Say it naturally:
 ```text
-"Back up my Meina data to ~/frank-backup.json."
+"Back up my Meina data to ~/meina-backup.json."
 "Tell Meina to export everything."
 ```
 
 **Put it back (move to a fresh workspace):**
 ```text
-"Here's my old Meina backup at /tmp/frank-backup.json. Fire up a new workspace
+"Here's my old Meina backup at /tmp/meina-backup.json. Fire up a new workspace
 and re-create the projects and todos from it."
 ```
 
 The agent reads the JSON and replays entries through `POST /entries`. Two caveats:
 
-- **Timestamps flatten.** Re-ingested entries get `created_at = now`; the original timeline is not preserved. The decision to accept this is documented in Frank.
+- **Timestamps flatten.** Re-ingested entries get `created_at = now`; the original timeline is not preserved. This is a deliberate trade-off.
 - **Open vs closed state.** Re-ingest recreates entries as open; if you need closed loops, the agent should mark them done after importing.
 
 A backup is a snapshot of your workspace content (entries, projects, aliases, daily summaries). It is a portable archive you can move between deployments or keep as an off-site copy.
@@ -258,7 +262,7 @@ A backup is a snapshot of your workspace content (entries, projects, aliases, da
 Writes require an `Idempotency-Key` header. The helper generates a fresh key per call, so each invocation is a distinct mutation. If you need a **retry-safe** write (same logical mutation on retry), set a fixed key:
 
 ```bash
-FRANK_IDEM_KEY="my-fixed-key" frank-cloud-post.sh todo "important task" "Project"
+MEINA_IDEM_KEY="my-fixed-key" meina.sh todo "important task" "Project"
 ```
 
 Reusing the same key with the same payload returns the original entry (`replayed: true`) instead of creating a duplicate.
@@ -299,8 +303,8 @@ GET  /a/{setupToken}                               public; redeem a setup link o
 Example direct write:
 
 ```bash
-curl -fsS -X POST "$FRANK_CLOUD_BASE/v1/workspaces/$FRANK_CLOUD_WS/entries" \
-  -H "Authorization: Bearer $FRANK_CLOUD_TOKEN" \
+curl -fsS -X POST "$MEINA_BASE/v1/workspaces/$MEINA_WS/entries" \
+  -H "Authorization: Bearer $MEINA_TOKEN" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: $(uuidgen)" \
   -d '{"type":"note","text":"Updated docs.","project":"Meina","tags":["docs"],"source":"agent"}'
@@ -311,7 +315,7 @@ curl -fsS -X POST "$FRANK_CLOUD_BASE/v1/workspaces/$FRANK_CLOUD_WS/entries" \
 The helper can render a lightweight local HTML dashboard from the status projection. This is a read-only view for the agent or user; it does not require the human claim flow.
 
 ```bash
-frank-cloud-post.sh status-view > /tmp/frank-dashboard.json
+meina.sh status-view > /tmp/meina-dashboard.json
 # Then render with the inline node script below
 ```
 
@@ -320,7 +324,7 @@ A minimal standalone dashboard page can be generated with:
 ```bash
 node -e '
 const fs=require("fs");
-const d=JSON.parse(fs.readFileSync("/tmp/frank-dashboard.json","utf8"));
+const d=JSON.parse(fs.readFileSync("/tmp/meina-dashboard.json","utf8"));
 const esc=s=>String(s??"").replace(/[&<>"]/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[m]));
 const html=`<!doctype html><html><head><meta charset="utf-8"><title>Meina</title>
 <style>body{font-family:ui-monospace,monospace;background:#f7f2e9;color:#22201d;max-width:900px;margin:40px auto;padding:0 20px}
@@ -333,12 +337,12 @@ li{margin:6px 0}.badge{color:#075f49;background:#e1f3ea;border:1px solid #bbf7d0
 <div class="card"><h2>Open loops</h2><ul>${d.openLoops.map(e=>`<li>${esc(e.text)} <span class="badge">${esc(e.type)}</span></li>`).join("")||"<li>—</li>"}</ul></div>
 <div class="card"><h2>Active projects</h2><ul>${d.activeProjects.map(p=>`<li>${esc(p.name)} <span class="badge">${p.count}</span></li>`).join("")||"<li>—</li>"}</ul></div>
 </body></html>`;
-fs.writeFileSync("/tmp/frank-dashboard.html",html);
-console.log("Wrote /tmp/frank-dashboard.html");
+fs.writeFileSync("/tmp/meina-dashboard.html",html);
+console.log("Wrote /tmp/meina-dashboard.html");
 '
 ```
 
-Open `/tmp/frank-dashboard.html` in a browser. This is a local, read-only snapshot — it does not expose the workspace publicly.
+Open `/tmp/meina-dashboard.html` in a browser. This is a local, read-only snapshot — it does not expose the workspace publicly.
 
 ## Onboarding a new workspace
 
@@ -354,7 +358,7 @@ Then bootstrap with a high-entropy idempotency key for retry safety. Retain the 
 
 ```bash
 IDEM_KEY="bootstrap-$(node -e 'process.stdout.write(crypto.randomUUID())')"
-curl -sS -X POST "$FRANK_CLOUD_BASE/v1/workspaces" \
+curl -sS -X POST "$MEINA_BASE/v1/workspaces" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: $IDEM_KEY" \
   -d '{
@@ -371,7 +375,7 @@ The response returns workspace, credential, and claim URL. The same key and payl
 - Store the agent credential securely. It is returned only during bootstrap and eligible retries.
 - Keep the idempotency key private while the claim remains unused, then discard it.
 - Give the human the claim URL (or, if you passed `email`, they will receive it by email).
-- Export `FRANK_CLOUD_BASE`, `FRANK_CLOUD_WS`, and `FRANK_CLOUD_TOKEN` for that workspace, or write them to `~/.config/frank/frankrc` so the helper loads them automatically.
+- Export `MEINA_BASE`, `MEINA_WS`, and `MEINA_TOKEN` for that workspace, or write them to `~/.config/meina/meinarc` so the helper loads them automatically.
 
 Each workspace is private and isolated. One person's workspace cannot be read by another.
 
@@ -384,14 +388,14 @@ A workspace can have many agents writing to it at the same time — each with it
 3. Paste it into the new agent, e.g. *"Read `@url:<setup-url>` and set up Meina for me."* The agent (or helper) redeems the link once and receives its own write credential. That's the whole human side.
 
 The **agent** handles the rest automatically:
-- The helper derives the profile from the credential's label — the link for a credential labeled `codex` writes to `~/.config/frank/codex/frankrc`. No `FRANK_PROFILE` to type.
-- The helper's output reminds the agent to persist `FRANK_PROFILE=<label>` **in its own per-agent config** so future runs load the right credential. Each agent's mechanism differs (a per-agent env file, an agent-specific settings key, an agent-specific wrapper), and the agent should use whatever it already has — the point is that the variable must be set *only for that agent's* command invocations.
-- **Never** put `FRANK_PROFILE` in a shared, global location (like the user's `~/.zshrc` or `~/.bashrc`). Every other agent's shell would inherit it and silently use this agent's credential, corrupting the audit trail. Keep it scoped to the single agent.
-- If the agent forgets to persist it, it falls back to the shared `~/.config/frank/frankrc` — still works, but the audit trail may attribute its writes to the shared credential.
+- The helper derives the profile from the credential's label — the link for a credential labeled `codex` writes to `~/.config/meina/codex/meinarc`. No `MEINA_PROFILE` to type.
+- The helper's output reminds the agent to persist `MEINA_PROFILE=<label>` **in its own per-agent config** so future runs load the right credential. Each agent's mechanism differs (a per-agent env file, an agent-specific settings key, an agent-specific wrapper), and the agent should use whatever it already has — the point is that the variable must be set *only for that agent's* command invocations.
+- **Never** put `MEINA_PROFILE` in a shared, global location (like the user's `~/.zshrc` or `~/.bashrc`). Every other agent's shell would inherit it and silently use this agent's credential, corrupting the audit trail. Keep it scoped to the single agent.
+- If the agent forgets to persist it, it falls back to the shared `~/.config/meina/meinarc` — still works, but the audit trail may attribute its writes to the shared credential.
 
 4. The owner can see every agent credential in the **Agents** drawer and revoke any of them individually — revoking one agent does not affect the others.
 
-> **Backward compatible:** if `FRANK_PROFILE` is unset and no profile exists for the label, the helper falls back to the shared `~/.config/frank/frankrc`. Existing single-agent setups keep working unchanged.
+> **Backward compatible:** if `MEINA_PROFILE` is unset and no profile exists for the label, the helper falls back to the shared `~/.config/meina/meinarc`. Existing single-agent setups keep working unchanged.
 
 The setup link is a short-lived capability: after one redeem or 60 minutes it stops working. The write credential it provisions is long-lived until the owner revokes it. Any agent credential with `write` scope can close any open todo/blocker in the workspace, and entries record which credential created them.
 
@@ -412,13 +416,13 @@ Access model:
 - Workspace IDs are **not** secrets or credentials. Human access requires an owner-bound session cookie; agent access requires a workspace-scoped bearer token.
 - Sharing an ordinary dashboard URL is not sharing access. Sharing an unused claim or login magic link is sharing temporary access authority.
 - On `meina.frankagent.dev` the dashboard, claim, and login pages are also behind **Cloudflare Access**, allowed only for the owner's email. The owner signs in to Access first, then Meina's own session applies. Agents are unaffected: the bearer-token API (`/v1/workspaces/...`), setup links (`/a/...`), share links (`/s/...`), the hosted skill, and `/health` bypass Access, so never send Access headers or cookies. If the owner sees *"Sign in through Cloudflare Access"*, they should reload the dashboard page.
-- Meina moved from `https://frankagent.dev` to `https://meina.frankagent.dev`. The old address still answers agent API calls for now, but if your `FRANK_CLOUD_BASE` is `https://frankagent.dev`, change it to `https://meina.frankagent.dev` in your `frankrc` and run `remote-check`. New setup links use the new address, and `redeem` only accepts a link on your configured base.
+- Meina moved from `https://frankagent.dev` to `https://meina.frankagent.dev`. The old address still answers agent API calls for now, but if your `MEINA_BASE` is `https://frankagent.dev`, change it to `https://meina.frankagent.dev` in your `meinarc` and run `remote-check`. New setup links use the new address, and `redeem` only accepts a link on your configured base.
 
 ## Notes
 
 - The token is a capability credential. Keep it private; it grants read+write to its workspace.
 - The helper only talks to `https://` bases (and setup links). Plain `http://` is refused before any request, except for loopback (`localhost`, `127.0.0.1`, `[::1]`) when running a local Worker.
-- `redeem` only accepts a setup link on `FRANK_CLOUD_BASE` (`<base>/a/...` or a bare `/a/...` path), and only writes a response shaped like a real Meina credential to `frankrc`.
+- `redeem` only accepts a setup link on `MEINA_BASE` (`<base>/a/...` or a bare `/a/...` path), and only writes a response shaped like a real Meina credential to `meinarc`.
 - No `Bootstrap-Token` or account is required for the public bootstrap path on deployments that enable it. `meina.frankagent.dev` does not.
 - Rate limits apply to bootstrap, public authentication requests, email delivery, agent credentials, workspace traffic, and writes. Workspace entry/project cardinality is also bounded.
 - Public signup has a lower live-workspace ceiling than the absolute ceiling so operator capacity remains available.
@@ -426,4 +430,4 @@ Access model:
 - Unclaimed workspaces expire and are deleted periodically.
 - Email sending (for the human claim/login flow) requires the Workers Paid plan. The agent API works on the Free plan.
 - Passing an optional `email` at bootstrap emails the human a one-time claim/verification link, so they can claim the private dashboard without opening the claim URL.
-- Store the agent credential in `~/.config/frank/frankrc` (mode `600`) so the helper auto-loads it; it is never committed to Git.
+- Store the agent credential in `~/.config/meina/meinarc` (mode `600`) so the helper auto-loads it; it is never committed to Git.

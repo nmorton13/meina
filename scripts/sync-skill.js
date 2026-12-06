@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // Single-source mechanism for the hosted skill copy.
 //
-// The repository copy (skills/frank-cloud/) is the source of truth. The hosted
-// copy under public/skills/frank-cloud/ is what the Worker serves at
-// /skills/frank-cloud/*. This script keeps them in sync:
+// The repository copy (skills/meina/) is the source of truth. The hosted
+// copy under public/skills/meina/ is what the Worker serves at
+// /skills/meina/*. This script keeps them in sync:
 //
 //   node scripts/sync-skill.js check   # exit non-zero on drift (used by tests)
 //   node scripts/sync-skill.js sync    # overwrite the hosted copy
@@ -13,13 +13,13 @@ const { copyFileSync, mkdirSync, readFileSync, statSync } = require("node:fs");
 const { dirname, join, resolve } = require("node:path");
 
 const ROOT = resolve(__dirname, "..");
-const SRC = join(ROOT, "skills", "frank-cloud");
-const DST = join(ROOT, "public", "skills", "frank-cloud");
+const SRC = join(ROOT, "skills", "meina");
+const DST = join(ROOT, "public", "skills", "meina");
 
 // Files in the repo skill that must be mirrored exactly.
 const FILES = [
   ["SKILL.md", "SKILL.md"],
-  ["scripts/frank-cloud-post.sh", "frank-cloud-post.sh"],
+  ["scripts/meina.sh", "meina.sh"],
 ];
 
 function bytesEqual(a, b) {

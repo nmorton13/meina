@@ -5,7 +5,7 @@ const http = require("node:http");
 const os = require("os");
 const path = require("path");
 
-const HELPER = path.join(__dirname, "..", "skills", "frank-cloud", "scripts", "frank-cloud-post.sh");
+const HELPER = path.join(__dirname, "..", "skills", "meina", "scripts", "meina.sh");
 const BASE = "http://127.0.0.1:8789";
 const BOOTSTRAP_TOKEN = "integration-bootstrap-token";
 
@@ -42,9 +42,9 @@ function runHelper(args, env = {}) {
     encoding: "utf8",
     env: {
       PATH: process.env.PATH,
-      FRANK_CLOUD_BASE: BASE,
-      FRANK_CLOUD_WS: ws,
-      FRANK_CLOUD_TOKEN: agentToken,
+      MEINA_BASE: BASE,
+      MEINA_WS: ws,
+      MEINA_TOKEN: agentToken,
       ...env,
     },
   });
@@ -60,10 +60,10 @@ function runHelperFails(args, env = {}) {
 }
 
 // Runs the helper with a fake curl that records its arguments and fails, in an
-// empty HOME so no real frankrc is loaded. Returns the exit code, stderr, and
+// empty HOME so no real meinarc is loaded. Returns the exit code, stderr, and
 // the recorded curl calls. Never touches the network.
 function runWithFakeCurl(args, env) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "frank-guard-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "meina-guard-"));
   try {
     const bin = path.join(dir, "bin");
     const log = path.join(dir, "curl.log");
@@ -86,8 +86,8 @@ function runWithFakeCurl(args, env) {
           HOME: path.join(dir, "home"),
           XDG_CONFIG_HOME: path.join(dir, "home", ".config"),
           FAKE_CURL_LOG: log,
-          FRANK_CLOUD_WS: "wsp_guard",
-          FRANK_CLOUD_TOKEN: "frank_agent_guard",
+          MEINA_WS: "wsp_guard",
+          MEINA_TOKEN: "meina_agent_guard",
           ...env,
         },
       });
@@ -96,7 +96,7 @@ function runWithFakeCurl(args, env) {
       stderr = String(err.stderr || "");
     }
     const calls = fs.existsSync(log) ? fs.readFileSync(log, "utf8").trim().split("\n") : [];
-    // Every file written under the fake HOME, relative to it (e.g. redeem's frankrc).
+    // Every file written under the fake HOME, relative to it (e.g. redeem's meinarc).
     const home = path.join(dir, "home");
     const written = {};
     for (const rel of fs.readdirSync(home, { recursive: true })) {
@@ -112,84 +112,84 @@ function runWithFakeCurl(args, env) {
 function testHttpsGuard() {
   // Plain http, look-alike hosts, and userinfo tricks are refused before curl runs.
   const refused = [
-    [["status-view"], "http://frank.example"],
-    [["skill-update"], "http://frank.example"],
-    [["bootstrap", "Guard"], "http://frank.example"],
-    [["redeem", "/a/frank_setup_x"], "http://frank.example"],
+    [["status-view"], "http://meina.example"],
+    [["skill-update"], "http://meina.example"],
+    [["bootstrap", "Guard"], "http://meina.example"],
+    [["redeem", "/a/meina_setup_x"], "http://meina.example"],
     [["status-view"], "http://127.0.0.1:8789@evil.example"],
     [["status-view"], "http://localhost.evil.example"],
     [["status-view"], "http://127.0.0.1.evil.example"],
-    [["status-view"], "ftp://frank.example"],
-    [["status-view"], "HTTP://frank.example"],
+    [["status-view"], "ftp://meina.example"],
+    [["status-view"], "HTTP://meina.example"],
     [["status-view"], "http://[::1].evil.example"],
     [["status-view"], "http://localhost:evil.example"],
     [["status-view"], "http://localhost\\@evil.example"],
     [["status-view"], "http://127.0.0.1:8789\\evil.example"],
     [["status-view"], "http://localhost/\nhttp://evil.example"],
-    [["status-view"], "https://frank.example\n"],
-    [["status-view"], " https://frank.example"],
-    [["redeem", "/a/frank_setup_x"], "http://localhost/\nhttp://evil.example"],
+    [["status-view"], "https://meina.example\n"],
+    [["status-view"], " https://meina.example"],
+    [["redeem", "/a/meina_setup_x"], "http://localhost/\nhttp://evil.example"],
   ];
   for (const [args, base] of refused) {
-    const r = runWithFakeCurl(args, { FRANK_CLOUD_BASE: base });
+    const r = runWithFakeCurl(args, { MEINA_BASE: base });
     assert.strictEqual(r.code, 1, `${args[0]} with ${base} should exit 1`);
     assert.match(r.stderr, /must use https:\/\//, `${args[0]} with ${base} should explain the refusal`);
     assert.deepStrictEqual(r.calls, [], `${args[0]} with ${base} must not reach curl`);
   }
   // A setup link on plain http is refused even when the base is https.
-  const link = runWithFakeCurl(["redeem", "http://evil.example/a/frank_setup_x"], { FRANK_CLOUD_BASE: "https://frank.example" });
+  const link = runWithFakeCurl(["redeem", "http://evil.example/a/meina_setup_x"], { MEINA_BASE: "https://meina.example" });
   assert.strictEqual(link.code, 1, "http setup link should be refused");
   assert.deepStrictEqual(link.calls, [], "http setup link must not reach curl");
 
   // https and loopback http pass the guard (the fake curl then fails the command).
-  for (const base of ["https://frank.example", "http://127.0.0.1:9", "http://localhost:9/", "http://[::1]:9"]) {
-    const r = runWithFakeCurl(["status-view"], { FRANK_CLOUD_BASE: base });
+  for (const base of ["https://meina.example", "http://127.0.0.1:9", "http://localhost:9/", "http://[::1]:9"]) {
+    const r = runWithFakeCurl(["status-view"], { MEINA_BASE: base });
     assert.strictEqual(r.calls.length, 1, `${base} should reach curl`);
   }
   // redeem resolves a bare setup path against the base instead of passing "/a/…" to curl.
-  const redeem = runWithFakeCurl(["redeem", "/a/frank_setup_x"], { FRANK_CLOUD_BASE: "https://frank.example/" });
-  assert.match(redeem.calls[0] || "", /https:\/\/frank\.example\/a\/frank_setup_x/, "redeem should request the full setup URL");
-  const full = runWithFakeCurl(["redeem", "https://frank.example/a/frank_setup_y"], { FRANK_CLOUD_BASE: "https://frank.example" });
-  assert.match(full.calls[0] || "", /https:\/\/frank\.example\/a\/frank_setup_y/, "redeem should request a full setup link as given");
+  const redeem = runWithFakeCurl(["redeem", "/a/meina_setup_x"], { MEINA_BASE: "https://meina.example/" });
+  assert.match(redeem.calls[0] || "", /https:\/\/meina\.example\/a\/meina_setup_x/, "redeem should request the full setup URL");
+  const full = runWithFakeCurl(["redeem", "https://meina.example/a/meina_setup_y"], { MEINA_BASE: "https://meina.example" });
+  assert.match(full.calls[0] || "", /https:\/\/meina\.example\/a\/meina_setup_y/, "redeem should request a full setup link as given");
 
-  // redeem only accepts setup links on FRANK_CLOUD_BASE, including over https.
+  // redeem only accepts setup links on MEINA_BASE, including over https.
   for (const url of [
-    "https://evil.example/a/frank_setup_x",
-    "https://frank.example.evil.example/a/frank_setup_x",
-    "https://frank.example@evil.example/a/frank_setup_x",
-    "https://frank.example/v1/workspaces",
+    "https://evil.example/a/meina_setup_x",
+    "https://meina.example.evil.example/a/meina_setup_x",
+    "https://meina.example@evil.example/a/meina_setup_x",
+    "https://meina.example/v1/workspaces",
   ]) {
-    const r = runWithFakeCurl(["redeem", url], { FRANK_CLOUD_BASE: "https://frank.example" });
+    const r = runWithFakeCurl(["redeem", url], { MEINA_BASE: "https://meina.example" });
     assert.strictEqual(r.code, 1, `redeem ${url} should exit 1`);
-    assert.match(r.stderr, /must be on FRANK_CLOUD_BASE/, `redeem ${url} should explain the refusal`);
+    assert.match(r.stderr, /must be on MEINA_BASE/, `redeem ${url} should explain the refusal`);
     assert.deepStrictEqual(r.calls, [], `redeem ${url} must not reach curl`);
   }
 
-  // A well-formed response is written to the label's frankrc, and sourcing it gives the values back.
-  const good = { workspaceId: "wsp_0b1c2d3e-4f50-4a61-8b72-93a4b5c6d7e8", token: "frank_agent_Ab-9_z", label: "codex" };
-  const ok = runWithFakeCurl(["redeem", "/a/frank_setup_ok"], {
-    FRANK_CLOUD_BASE: "https://frank.example/",
+  // A well-formed response is written to the label's meinarc, and sourcing it gives the values back.
+  const good = { workspaceId: "wsp_0b1c2d3e-4f50-4a61-8b72-93a4b5c6d7e8", token: "meina_agent_Ab-9_z", label: "codex" };
+  const ok = runWithFakeCurl(["redeem", "/a/meina_setup_ok"], {
+    MEINA_BASE: "https://meina.example/",
     FAKE_CURL_BODY: JSON.stringify(good),
   });
   assert.strictEqual(ok.code, 0, `redeem with a good response should succeed: ${ok.stderr}`);
-  const rc = ok.written[path.join(".config", "frank", "codex", "frankrc")];
-  assert.ok(rc, "redeem should write .config/frank/codex/frankrc");
-  const sourced = execFileSync("bash", ["-c", 'eval "$1"; printf "%s|%s|%s" "$FRANK_CLOUD_BASE" "$FRANK_CLOUD_WS" "$FRANK_CLOUD_TOKEN"', "_", rc], {
+  const rc = ok.written[path.join(".config", "meina", "codex", "meinarc")];
+  assert.ok(rc, "redeem should write .config/meina/codex/meinarc");
+  const sourced = execFileSync("bash", ["-c", 'eval "$1"; printf "%s|%s|%s" "$MEINA_BASE" "$MEINA_WS" "$MEINA_TOKEN"', "_", rc], {
     encoding: "utf8",
     env: { PATH: process.env.PATH },
   });
-  assert.strictEqual(sourced, `https://frank.example|${good.workspaceId}|${good.token}`, "frankrc should round-trip");
+  assert.strictEqual(sourced, `https://meina.example|${good.workspaceId}|${good.token}`, "meinarc should round-trip");
 
-  // A response that would inject shell into frankrc or escape the config dir is refused, and nothing is written.
+  // A response that would inject shell into meinarc or escape the config dir is refused, and nothing is written.
   for (const bad of [
     { ...good, workspaceId: 'wsp_x"; touch /tmp/pwned; "' },
-    { ...good, token: "frank_agent_$(id)" },
-    { ...good, token: "frank_agent_x\nexport PATH=/tmp" },
+    { ...good, token: "meina_agent_$(id)" },
+    { ...good, token: "meina_agent_x\nexport PATH=/tmp" },
     { ...good, label: "../../.ssh" },
     { ...good, label: "Codex Agent" },
   ]) {
-    const r = runWithFakeCurl(["redeem", "/a/frank_setup_bad"], {
-      FRANK_CLOUD_BASE: "https://frank.example",
+    const r = runWithFakeCurl(["redeem", "/a/meina_setup_bad"], {
+      MEINA_BASE: "https://meina.example",
       FAKE_CURL_BODY: JSON.stringify(bad),
     });
     assert.strictEqual(r.code, 1, `redeem should refuse ${JSON.stringify(bad)}`);
@@ -204,12 +204,12 @@ function testHttpsGuard() {
 // links, and a link under another name.
 function testSkillUpdateThroughSymlink() {
   const layouts = [
-    { name: "flat", helperRel: "frank-cloud-post.sh" },
-    { name: "scripts", helperRel: path.join("scripts", "frank-cloud-post.sh") },
+    { name: "flat", helperRel: "meina.sh" },
+    { name: "scripts", helperRel: path.join("scripts", "meina.sh") },
   ];
   for (const layout of layouts) {
-    for (const [linkName, relative] of [["frank-cloud-post.sh", true], ["frank", false]]) {
-      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "frank-update-"));
+    for (const [linkName, relative] of [["meina.sh", true], ["meina", false]]) {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "meina-update-"));
       try {
         const skill = path.join(dir, "skill");
         const helper = path.join(skill, layout.helperRel);
@@ -234,7 +234,7 @@ function testSkillUpdateThroughSymlink() {
             '[ -n "$out" ] || exit 7',
             'case "$url" in',
             '  */SKILL.md) printf -- "---\\nversion: 9.9.9\\n---\\n" > "$out" ;;',
-            '  */frank-cloud-post.sh) printf "#!/usr/bin/env bash\\n# updated helper\\n" > "$out" ;;',
+            '  */meina.sh) printf "#!/usr/bin/env bash\\n# updated helper\\n" > "$out" ;;',
             "  *) exit 7 ;;",
             "esac",
           ].join("\n") + "\n",
@@ -247,9 +247,9 @@ function testSkillUpdateThroughSymlink() {
             PATH: `${bin}:${fakeBin}:${process.env.PATH}`,
             HOME: path.join(dir, "home"),
             XDG_CONFIG_HOME: path.join(dir, "home", ".config"),
-            FRANK_CLOUD_BASE: "https://frank.example",
-            FRANK_CLOUD_WS: "wsp_update",
-            FRANK_CLOUD_TOKEN: "frank_agent_update",
+            MEINA_BASE: "https://meina.example",
+            MEINA_WS: "wsp_update",
+            MEINA_TOKEN: "meina_agent_update",
           },
         });
         const label = `${layout.name} layout via ${relative ? "relative" : "absolute"} link ${linkName}`;
@@ -269,7 +269,7 @@ async function main() {
   testHttpsGuard();
   testSkillUpdateThroughSymlink();
 
-  const persistDir = fs.mkdtempSync(path.join(os.tmpdir(), "frank-helper-"));
+  const persistDir = fs.mkdtempSync(path.join(os.tmpdir(), "meina-helper-"));
   // Apply D1 migrations to a fresh local persistence dir so the worker has the
   // bootstrap_quota table without depending on committed .wrangler state.
   execFileSync(
@@ -349,17 +349,41 @@ async function main() {
     ws = cred.workspace.id;
     agentToken = cred.agentCredential.token;
     assert.ok(ws.startsWith("wsp_"), "workspace id prefix");
-    assert.ok(agentToken.startsWith("frank_agent_"), "agent token prefix");
+    assert.ok(agentToken.startsWith("meina_agent_"), "agent token prefix");
 
     // 5. The bootstrap helper safely handles apostrophes in user input.
     const quoted = JSON.parse(
       runHelper(["bootstrap", "Nate's Workspace", "America/Chicago", "Hermes' CLI"]),
     );
     assert.ok(quoted.workspace.id.startsWith("wsp_"));
-    assert.ok(quoted.agentCredential.token.startsWith("frank_agent_"));
+    assert.ok(quoted.agentCredential.token.startsWith("meina_agent_"));
 
     // 6. remote-check succeeds.
     assert.match(runHelper(["remote-check"]), /check passed/, "remote-check");
+
+    // 6b. Installs from before the rename keep working: FRANK_CLOUD_* variables,
+    // and a ~/.config/frank/<profile>/frankrc picked by FRANK_PROFILE.
+    const legacyHome = fs.mkdtempSync(path.join(os.tmpdir(), "meina-legacy-"));
+    try {
+      const legacyRun = (env) =>
+        execFileSync(HELPER, ["remote-check"], { encoding: "utf8", env: { PATH: process.env.PATH, HOME: legacyHome, ...env } });
+      assert.match(
+        legacyRun({ FRANK_CLOUD_BASE: BASE, FRANK_CLOUD_WS: ws, FRANK_CLOUD_TOKEN: agentToken }),
+        /check passed/,
+        "legacy FRANK_CLOUD_* variables",
+      );
+      const rcDir = path.join(legacyHome, ".config", "frank", "codex");
+      fs.mkdirSync(rcDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(rcDir, "frankrc"),
+        `export FRANK_CLOUD_BASE=${BASE}\nexport FRANK_CLOUD_WS=${ws}\nexport FRANK_CLOUD_TOKEN=${agentToken}\n`,
+        { mode: 0o600 },
+      );
+      assert.match(legacyRun({ FRANK_PROFILE: "codex" }), /check passed/, "legacy frankrc profile");
+      assert.match(legacyRun({ MEINA_PROFILE: "codex" }), /check passed/, "new profile name reads a legacy frankrc");
+    } finally {
+      fs.rmSync(legacyHome, { recursive: true, force: true });
+    }
 
     // 7. self-test writes + verifies a marked synthetic entry.
     assert.match(runHelper(["self-test"]), /self-test passed/, "self-test marker round-trip");
@@ -370,7 +394,7 @@ async function main() {
     assert.match(listOut, /integration note text/, "note readable back");
 
     // 8b. Full backup to a file and back from stdout both carry the note.
-    const backupFile = `${os.tmpdir()}/frank-backup-${process.pid}.json`;
+    const backupFile = `${os.tmpdir()}/meina-backup-${process.pid}.json`;
     try {
       runHelper(["backup", backupFile]); // writes file (notice goes to stderr)
       const fromFile = JSON.parse(fs.readFileSync(backupFile, "utf8"));
@@ -398,21 +422,21 @@ async function main() {
     // 11. Idempotency: same key twice returns the original entry.
     const idemKey = "integration-fixed-key";
     const first = JSON.parse(
-      runHelper(["note", "idempotent-note", "IdemProj"], { FRANK_IDEM_KEY: idemKey }),
+      runHelper(["note", "idempotent-note", "IdemProj"], { MEINA_IDEM_KEY: idemKey }),
     ).entry.id;
     const second = JSON.parse(
-      runHelper(["note", "idempotent-note", "IdemProj"], { FRANK_IDEM_KEY: idemKey }),
+      runHelper(["note", "idempotent-note", "IdemProj"], { MEINA_IDEM_KEY: idemKey }),
     ).entry.id;
     assert.strictEqual(second, first, "idempotent note should reuse the same entry");
 
     // 12. Invalid credential fails.
     assert.ok(
-      runHelperFails(["remote-check"], { FRANK_CLOUD_TOKEN: "frank_agent_wrong" }),
+      runHelperFails(["remote-check"], { MEINA_TOKEN: "meina_agent_wrong" }),
       "invalid credential should fail",
     );
 
     // 13. Missing env vars fail.
-    assert.ok(runHelperFails(["note", "x"], { FRANK_CLOUD_TOKEN: "" }), "missing env should fail");
+    assert.ok(runHelperFails(["note", "x"], { MEINA_TOKEN: "" }), "missing env should fail");
 
     // 14. URL encoding for project names with spaces/special chars.
     const proj = "A Project/With Special & Chars";
@@ -431,7 +455,7 @@ async function main() {
       "closed todo no longer appears in open loops",
     );
 
-    console.log("frank-cloud-helper tests passed");
+    console.log("meina-helper tests passed");
   } finally {
     worker.kill();
   }

@@ -28,7 +28,7 @@ function bootstrapIdempotencyKey(label = "test"): string {
 }
 
 async function bootstrap(label: string) {
-  const response = await exports.default.fetch("https://frank.test/v1/workspaces", {
+  const response = await exports.default.fetch("https://meina.test/v1/workspaces", {
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -56,14 +56,14 @@ async function claim(workspace: { claim: { token: string } }): Promise<string> {
     env,
     workspace.claim.token,
     "owner@example.com",
-    "https://frank.test",
+    "https://meina.test",
     async (delivered) => {
       message = delivered;
     },
   );
   const token = message?.text.match(/\/verify#token=([^\s]+)/)?.[1];
   if (!token) throw new Error("Verification link missing");
-  const verification = await exports.default.fetch("https://frank.test/v1/claim-sessions", {
+  const verification = await exports.default.fetch("https://meina.test/v1/claim-sessions", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ verificationToken: decodeURIComponent(token) }),
@@ -74,7 +74,7 @@ async function claim(workspace: { claim: { token: string } }): Promise<string> {
   return cookie;
 }
 
-describe("Frank Cloud hardening", () => {
+describe("Meina hardening", () => {
   it("isolates lifecycle operations across workspaces", async () => {
     const first = env.WORKSPACES.getByName("harden-ws-a");
     const second = env.WORKSPACES.getByName("harden-ws-b");
@@ -124,7 +124,7 @@ describe("Frank Cloud hardening", () => {
       .run();
 
     const response = await exports.default.fetch(
-      `https://frank.test/v1/workspaces/${workspace.workspace.id}/projects/archive`,
+      `https://meina.test/v1/workspaces/${workspace.workspace.id}/projects/archive`,
       {
         method: "POST",
         headers: {
@@ -142,7 +142,7 @@ describe("Frank Cloud hardening", () => {
   it("returns a deliberate 404 for lifecycle ops on a missing project via the API", async () => {
     const workspace = await bootstrap("MissingProject");
     const response = await exports.default.fetch(
-      `https://frank.test/v1/workspaces/${workspace.workspace.id}/projects/archive`,
+      `https://meina.test/v1/workspaces/${workspace.workspace.id}/projects/archive`,
       {
         method: "POST",
         headers: {
@@ -162,7 +162,7 @@ describe("Frank Cloud hardening", () => {
   it("rejects malformed lifecycle payloads with a 400", async () => {
     const workspace = await bootstrap("Malformed");
     const response = await exports.default.fetch(
-      `https://frank.test/v1/workspaces/${workspace.workspace.id}/projects/rename`,
+      `https://meina.test/v1/workspaces/${workspace.workspace.id}/projects/rename`,
       {
         method: "POST",
         headers: {
@@ -179,7 +179,7 @@ describe("Frank Cloud hardening", () => {
   it("rejects lifecycle writes without an idempotency key", async () => {
     const workspace = await bootstrap("NoIdem");
     const response = await exports.default.fetch(
-      `https://frank.test/v1/workspaces/${workspace.workspace.id}/projects/archive`,
+      `https://meina.test/v1/workspaces/${workspace.workspace.id}/projects/archive`,
       {
         method: "POST",
         headers: {
@@ -195,7 +195,7 @@ describe("Frank Cloud hardening", () => {
   it("rejects lifecycle writes without agent auth", async () => {
     const workspace = await bootstrap("NoAuth");
     const response = await exports.default.fetch(
-      `https://frank.test/v1/workspaces/${workspace.workspace.id}/projects/archive`,
+      `https://meina.test/v1/workspaces/${workspace.workspace.id}/projects/archive`,
       {
         method: "POST",
         headers: { "content-type": "application/json", "idempotency-key": "no-auth" },
@@ -217,7 +217,7 @@ describe("Frank Cloud hardening", () => {
       ...mutation(),
     });
     const response = await exports.default.fetch(
-      `https://frank.test/v1/workspaces/${workspace.workspace.id}/projects/merge`,
+      `https://meina.test/v1/workspaces/${workspace.workspace.id}/projects/merge`,
       {
         method: "POST",
         headers: {
@@ -245,7 +245,7 @@ describe("Frank Cloud hardening", () => {
     const body = { nameOrAlias: "Portal" };
 
     const archive = await exports.default.fetch(
-      `https://frank.test/v1/workspaces/${workspace.workspace.id}/projects/archive`,
+      `https://meina.test/v1/workspaces/${workspace.workspace.id}/projects/archive`,
       {
         method: "POST",
         headers: {
@@ -263,7 +263,7 @@ describe("Frank Cloud hardening", () => {
     // the reused key resolves to a hash mismatch and correctly yields a 409
     // conflict rather than silently replaying the archive operation.
     const inactive = await exports.default.fetch(
-      `https://frank.test/v1/workspaces/${workspace.workspace.id}/projects/inactive`,
+      `https://meina.test/v1/workspaces/${workspace.workspace.id}/projects/inactive`,
       {
         method: "POST",
         headers: {
@@ -294,11 +294,11 @@ describe("Frank Cloud hardening", () => {
       BOOTSTRAP_TOKEN: "test-bootstrap-token-for-tests-only",
     } as unknown as typeof env;
     const authorized = (label: string) =>
-      new Request("https://frank.test/v1/workspaces", {
+      new Request("https://meina.test/v1/workspaces", {
         headers: {
           "bootstrap-token": "test-bootstrap-token-for-tests-only",
           "idempotency-key": bootstrapIdempotencyKey(label),
-          "frank-client-ip": "10.0.0.1",
+          "meina-client-ip": "10.0.0.1",
         },
       });
     await bootstrapWorkspace(lowQuotaEnv, { agentLabel: "quota-a", request: authorized("a") });
@@ -310,11 +310,11 @@ describe("Frank Cloud hardening", () => {
   });
 });
 
-describe("Frank Cloud operator-authorized bootstrap gate", () => {
+describe("Meina operator-authorized bootstrap gate", () => {
   const TOKEN = "test-bootstrap-token-for-tests-only";
 
   function bootstrapRequest(token?: string): Request {
-    return new Request("https://frank.test/v1/workspaces", {
+    return new Request("https://meina.test/v1/workspaces", {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -424,7 +424,7 @@ describe("Frank Cloud operator-authorized bootstrap gate", () => {
   });
 });
 
-describe("Frank Cloud public bootstrap", () => {
+describe("Meina public bootstrap", () => {
   const PUBLIC_TOKEN = "test-bootstrap-token-for-tests-only";
   const TOKEN_ENV = {
     ...env,
@@ -439,7 +439,7 @@ describe("Frank Cloud public bootstrap", () => {
       "content-type": "application/json",
     };
     headers["idempotency-key"] = idemKey;
-    return exports.default.fetch("https://frank.test/v1/workspaces", {
+    return exports.default.fetch("https://meina.test/v1/workspaces", {
       method: "POST",
       headers,
       body: JSON.stringify({
@@ -461,14 +461,14 @@ describe("Frank Cloud public bootstrap", () => {
   }
 
   it("requires a UUID-sized idempotency key", async () => {
-    const missing = await exports.default.fetch("https://frank.test/v1/workspaces", {
+    const missing = await exports.default.fetch("https://meina.test/v1/workspaces", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ agentLabel: "MissingKey" }),
     });
     expect(missing.status).toBe(400);
 
-    const short = await exports.default.fetch("https://frank.test/v1/workspaces", {
+    const short = await exports.default.fetch("https://meina.test/v1/workspaces", {
       method: "POST",
       headers: { "content-type": "application/json", "idempotency-key": "predictable" },
       body: JSON.stringify({ agentLabel: "ShortKey" }),
@@ -482,9 +482,9 @@ describe("Frank Cloud public bootstrap", () => {
     const body = await extractPublicBootstrap(response);
     expect(body.workspace.id).toMatch(/^wsp_/);
     expect(body.workspace.state).toBe("unclaimed");
-    expect(body.agentCredential.token).toMatch(/^frank_agent_/);
+    expect(body.agentCredential.token).toMatch(/^meina_agent_/);
     expect(body.agentCredential.scopes).toEqual(["read", "write"]);
-    expect(body.claim.token).toMatch(/^frank_claim_/);
+    expect(body.claim.token).toMatch(/^meina_claim_/);
     expect(body.claim.url).toContain("/claim#token=");
     expect(body.claim.url).toContain(encodeURIComponent(body.claim.token));
   });
@@ -500,7 +500,7 @@ describe("Frank Cloud public bootstrap", () => {
   });
 
   it("accepts an optional email and echoes it on the claim (claim link emailed separately)", async () => {
-    const response = await exports.default.fetch("https://frank.test/v1/workspaces", {
+    const response = await exports.default.fetch("https://meina.test/v1/workspaces", {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -526,7 +526,7 @@ describe("Frank Cloud public bootstrap", () => {
     const body = await extractPublicBootstrap(response);
 
     const entry = await exports.default.fetch(
-      `https://frank.test/v1/workspaces/${body.workspace.id}/entries`,
+      `https://meina.test/v1/workspaces/${body.workspace.id}/entries`,
       {
         method: "POST",
         headers: {
@@ -545,7 +545,7 @@ describe("Frank Cloud public bootstrap", () => {
     );
     expect(entry.status).toBe(201);
     const read = await exports.default.fetch(
-      `https://frank.test/v1/workspaces/${body.workspace.id}/entries`,
+      `https://meina.test/v1/workspaces/${body.workspace.id}/entries`,
       {
         headers: {
           authorization: `Bearer ${body.agentCredential.token}`,
@@ -564,7 +564,7 @@ describe("Frank Cloud public bootstrap", () => {
     const b2 = await extractPublicBootstrap(r2);
 
     const cross = await exports.default.fetch(
-      `https://frank.test/v1/workspaces/${b2.workspace.id}/entries`,
+      `https://meina.test/v1/workspaces/${b2.workspace.id}/entries`,
       {
         method: "POST",
         headers: {
@@ -638,7 +638,7 @@ describe("Frank Cloud public bootstrap", () => {
   it("different idempotency payloads with the same key conflict", async () => {
     const idemKey = "public-conflict-key-long-enough";
     // First call with label "Alpha"
-    const first = await exports.default.fetch("https://frank.test/v1/workspaces", {
+    const first = await exports.default.fetch("https://meina.test/v1/workspaces", {
       method: "POST",
       headers: { "content-type": "application/json", "idempotency-key": idemKey },
       body: JSON.stringify({ agentLabel: "Alpha" }),
@@ -646,7 +646,7 @@ describe("Frank Cloud public bootstrap", () => {
     expect(first.status).toBe(201);
 
     // Second call with same key but different label
-    const second = await exports.default.fetch("https://frank.test/v1/workspaces", {
+    const second = await exports.default.fetch("https://meina.test/v1/workspaces", {
       method: "POST",
       headers: { "content-type": "application/json", "idempotency-key": idemKey },
       body: JSON.stringify({ agentLabel: "Beta" }),
@@ -658,7 +658,7 @@ describe("Frank Cloud public bootstrap", () => {
   });
 
   it("explicit invalid operator authorization is rejected", async () => {
-    const response = await exports.default.fetch("https://frank.test/v1/workspaces", {
+    const response = await exports.default.fetch("https://meina.test/v1/workspaces", {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -683,8 +683,8 @@ describe("Frank Cloud public bootstrap", () => {
     const bootstrapNow = (label: string, ip: string, key: string) =>
       bootstrapWorkspace(tightClientEnv, {
         agentLabel: label,
-        request: new Request("https://frank.test/v1/workspaces", {
-          headers: { "frank-client-ip": ip, "idempotency-key": key },
+        request: new Request("https://meina.test/v1/workspaces", {
+          headers: { "meina-client-ip": ip, "idempotency-key": key },
         }),
       });
 
@@ -733,9 +733,9 @@ describe("Frank Cloud public bootstrap", () => {
     await expect(
       bootstrapWorkspace(hourlyEnv, {
         agentLabel: "new-hour-client",
-        request: new Request("https://frank.test/v1/workspaces", {
+        request: new Request("https://meina.test/v1/workspaces", {
           headers: {
-            "frank-client-ip": ip,
+            "meina-client-ip": ip,
             "idempotency-key": bootstrapIdempotencyKey("new-hour-client"),
           },
         }),
@@ -756,15 +756,15 @@ describe("Frank Cloud public bootstrap", () => {
     } as unknown as typeof env;
     await bootstrapWorkspace(tightTotal, {
       agentLabel: "total-first",
-      request: new Request("https://frank.test/v1/workspaces", {
-        headers: { "frank-client-ip": "9.9.9.9", "idempotency-key": bootstrapIdempotencyKey("total-1") },
+      request: new Request("https://meina.test/v1/workspaces", {
+        headers: { "meina-client-ip": "9.9.9.9", "idempotency-key": bootstrapIdempotencyKey("total-1") },
       }),
     });
     await expect(
       bootstrapWorkspace(tightTotal, {
         agentLabel: "total-second",
-        request: new Request("https://frank.test/v1/workspaces", {
-          headers: { "frank-client-ip": "8.8.8.8", "idempotency-key": bootstrapIdempotencyKey("total-2") },
+        request: new Request("https://meina.test/v1/workspaces", {
+          headers: { "meina-client-ip": "8.8.8.8", "idempotency-key": bootstrapIdempotencyKey("total-2") },
         }),
       }),
     ).rejects.toMatchObject({ status: 429 });
@@ -792,7 +792,7 @@ describe("Frank Cloud public bootstrap", () => {
     const body = await extractPublicBootstrap(response);
 
     // Inject the claim verification via the email service
-    const claimRes = await exports.default.fetch("https://frank.test/v1/claims", {
+    const claimRes = await exports.default.fetch("https://meina.test/v1/claims", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
@@ -845,7 +845,7 @@ describe("Frank Cloud public bootstrap", () => {
           env,
           body.claim.token,
           "fail-retry@example.com",
-          "https://frank.test",
+          "https://meina.test",
           async () => {
             throw new Error("simulated");
           },
@@ -860,7 +860,7 @@ describe("Frank Cloud public bootstrap", () => {
         env,
         body.claim.token,
         "fail-retry@example.com",
-        "https://frank.test",
+        "https://meina.test",
         async () => {
           delivered = true;
         },
@@ -915,7 +915,7 @@ describe("Frank Cloud public bootstrap", () => {
     const { cleanupAbandonedWorkspaces } = await import("../../src/cloud/directory");
     await cleanupAbandonedWorkspaces(env);
     const read = await exports.default.fetch(
-      `https://frank.test/v1/workspaces/${body.workspace.id}/entries`,
+      `https://meina.test/v1/workspaces/${body.workspace.id}/entries`,
       { headers: { authorization: `Bearer ${body.agentCredential.token}` } },
     );
     expect(read.status).toBe(401);
@@ -925,7 +925,7 @@ describe("Frank Cloud public bootstrap", () => {
         env,
         body.claim.token,
         "cleaned@example.com",
-        "https://frank.test",
+        "https://meina.test",
         async () => {},
       ),
     ).rejects.toMatchObject({ status: 410 });

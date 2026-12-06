@@ -46,7 +46,7 @@ Summary generation uses a lean projection: `entries[].structuredJson` is `{}` in
 
 ## Human API
 
-The private dashboard and human API require the `frank_session` cookie. Ownership is checked against the requested workspace on every request. When `ACCESS_REQUIRED` is `"true"`, they also require a valid Cloudflare Access identity for an allowed email (the `Cf-Access-Jwt-Assertion` header or the `CF_Authorization` cookie), and so do `POST /v1/claims`, `/v1/claim-sessions`, `/v1/login-links`, and `/v1/login-sessions`; without it they return `403`. Agent bearer routes, share links, and setup links never require Access. See [`cloud-security-operations.md`](cloud-security-operations.md#cloudflare-access-owner-only-deployment).
+The private dashboard and human API require the `meina_session` cookie. Ownership is checked against the requested workspace on every request. When `ACCESS_REQUIRED` is `"true"`, they also require a valid Cloudflare Access identity for an allowed email (the `Cf-Access-Jwt-Assertion` header or the `CF_Authorization` cookie), and so do `POST /v1/claims`, `/v1/claim-sessions`, `/v1/login-links`, and `/v1/login-sessions`; without it they return `403`. Agent bearer routes, share links, and setup links never require Access. See [`cloud-security-operations.md`](cloud-security-operations.md#cloudflare-access-owner-only-deployment).
 
 | Method | Route | Purpose |
 | --- | --- | --- |
@@ -71,14 +71,14 @@ A claimed workspace can have many agents writing to it concurrently, each with i
 | `GET` | `/v1/workspaces/{workspaceId}/agent-credentials` | Owner lists credentials `{credentials:[{id,label,prefix,scopes,status,lastUsedAt,createdAt}]}`. Never returns a token. |
 | `GET` | `/a/{setupToken}` | **Public, agent-facing.** Redeem a setup link once → returns `{base,workspaceId,credentialId,token,prefix,label,scopes}`. The write token is never stored; it is derived at redeem. Second redeem (or expired/revoked) → 410. |
 
-Setup links are short-lived (60 minutes) and single-use. The provisioned write credential is long-lived until revoked. Each agent should persist its own `FRANK_PROFILE` (see the skill) so its future helper calls load the right credential — never set it in a shared global shell file.
+Setup links are short-lived (60 minutes) and single-use. The provisioned write credential is long-lived until revoked. Each agent should persist its own `MEINA_PROFILE` (see the skill) so its future helper calls load the right credential — never set it in a shared global shell file.
 
 ## MCP server
 
-Apps that speak MCP connect to `https://meina.frankagent.dev/mcp` (streamable HTTP) and sign in with OAuth 2.1: no token, `frankrc` or helper script. The bearer-token API above stays for scripts and agents without MCP.
+Apps that speak MCP connect to `https://meina.frankagent.dev/mcp` (streamable HTTP) and sign in with OAuth 2.1: no token, `meinarc` or helper script. The bearer-token API above stays for scripts and agents without MCP.
 
 - **Discovery:** `/.well-known/oauth-authorization-server`, and `/.well-known/oauth-protected-resource` (also under `/mcp`). Clients register through `/register` (dynamic client registration) or a Client ID Metadata Document, and exchange codes and refresh tokens at `/token`. PKCE with `S256` is required.
-- **Consent (`/authorize`):** owner-only. With Cloudflare Access required, the approver is the Meina user whose verified email is the Access email; in local dev (`ACCESS_REQUIRED="false"`) it is the user behind the `frank_session` cookie. The owner picks the workspace (one workspace per connection) and can edit the name the app gets in the Agents list (proposed from the client name: `claude-code`, then `claude-code-2`).
+- **Consent (`/authorize`):** owner-only. With Cloudflare Access required, the approver is the Meina user whose verified email is the Access email; in local dev (`ACCESS_REQUIRED="false"`) it is the user behind the `meina_session` cookie. The owner picks the workspace (one workspace per connection) and can edit the name the app gets in the Agents list (proposed from the client name: `claude-code`, then `claude-code-2`).
 - **Each app is an agent credential** of kind `oauth`, with `read` and `write` scopes. It has no bearer token (bearer auth only accepts kind `token`); entries it writes are attributed to it, and its rate limits and quotas are the ordinary agent ones. `GET …/agent-credentials` returns `kind` and `clientName` for each credential.
 - **Revoking** the credential from the Agents drawer stops the app at once: `/mcp` checks the credential on every request and refresh is refused. The OAuth grant is deleted too.
 - **Tokens:** access tokens last 1 hour, refresh tokens 90 days.

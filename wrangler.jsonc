@@ -1,5 +1,7 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
+  // Worker name predates "Meina". Never rename it: workspace Durable Objects
+  // are tied to it, and a renamed Worker starts with empty storage.
   "name": "frank-cloud",
   "main": "src/cloud/index.ts",
   "compatibility_date": "2026-08-07",
@@ -10,7 +12,7 @@
   // Both hostnames are Workers Custom Domains (wrangler deploy attaches them and
   // creates DNS + certificates). meina.frankagent.dev is APP_ORIGIN; the bare
   // domain stays attached during the move so agents with the old
-  // FRANK_CLOUD_BASE keep working (see LEGACY_ORIGINS). Remove it from both
+  // base URL keep working (see LEGACY_ORIGINS). Remove it from both
   // places once no agent uses it.
   "routes": [
     { "pattern": "meina.frankagent.dev", "custom_domain": true },
