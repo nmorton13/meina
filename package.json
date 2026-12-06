@@ -1,7 +1,7 @@
 {
   "name": "frank",
   "version": "0.1.0",
-  "description": "Frank Cloud: a hosted, agent-first work log on Cloudflare Workers",
+  "description": "Meina (formerly Frank Cloud): a hosted, agent-first work log on Cloudflare Workers",
   "type": "commonjs",
   "files": [
     "src/cloud/",
