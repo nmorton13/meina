@@ -468,7 +468,7 @@ export class Workspace extends DurableObject<Env> {
         from.id,
       );
       // Reconcile "active" entries now that both projects share the target:
-      // Frank allows only one open active-right-now entry per canonical project,
+      // Meina allows only one open active-right-now entry per canonical project,
       // so keep the newest and close any older open ones.
       this.ctx.storage.sql.exec(
         `UPDATE entries
@@ -797,9 +797,9 @@ export class Workspace extends DurableObject<Env> {
       .toArray();
     const open = openRows.slice(0, 50).map(toEntry);
     const byType = (type: WorkspaceEntryType) => entries.filter((entry) => entry.type === type);
-    const lines = [`# Frank Daily Work Summary - ${date}`, ""];
+    const lines = [`# Meina Daily Work Summary - ${date}`, ""];
     if (!entries.length) {
-      lines.push("No Frank entries were captured for this date.");
+      lines.push("No Meina entries were captured for this date.");
     } else {
       const sections: Array<[string, WorkspaceEntry[]]> = [
         ["Current status updates", byType("status")],
