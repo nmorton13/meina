@@ -36,7 +36,7 @@ The hosted deployment at `meina.frankagent.dev` has a single owner. Cloudflare A
 | Access application | Destinations | Policy |
 | --- | --- | --- |
 | `frank` | `meina.frankagent.dev` (whole host) | **Allow** → Emails → the owner's email |
-| `frank agents (bypass)` | `meina.frankagent.dev/v1/workspaces`, `/a`, `/s`, `/skills`, `/assets`, `/health`, and for the MCP server `/mcp`, `/token`, `/register`, `/.well-known` | **Bypass** → Everyone |
+| `frank agents (bypass)` | `meina.frankagent.dev/v1/workspaces`, `/a`, `/s`, `/skills`, `/assets`, `/health`, and for the MCP server `/mcp`, `/token`, `/register`, `/.well-known`, `/connect` | **Bypass** → Everyone |
 
 What each path is for:
 
@@ -44,7 +44,7 @@ What each path is for:
 - `/a/*`: single-use agent setup links redeemed by a new agent.
 - `/s/*`: read-only share links, for viewers without an Access login. `/assets/*` serves the stylesheet those pages need.
 - `/skills/*` and `/health`: the hosted skill and helper, and the uptime check.
-- `/mcp`, `/token`, `/register`, `/.well-known/*`: the MCP server and its OAuth endpoints. `/mcp` accepts only OAuth access tokens; registering a client grants nothing until the owner approves it on `/authorize`.
+- `/mcp`, `/token`, `/register`, `/.well-known/*`, `/connect`: the MCP server, its OAuth endpoints, and the markdown setup guide agents read. `/mcp` accepts only OAuth access tokens; registering a client grants nothing until the owner approves it on `/authorize`.
 
 Everything else (`/`, `/agent-setup`, `/w/*`, `/claim`, `/verify`, `/login`, `/authorize` (MCP app consent), and the claim/login POSTs) is behind the `frank` application. `/authorize` must stay there: it is where the owner approves an app.
 

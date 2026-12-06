@@ -343,6 +343,16 @@ describe("MCP over OAuth", () => {
     for (const row of rows.results) expect(row.id).not.toContain(":");
   });
 
+  it("serves /connect as markdown naming this deployment's MCP URL", async () => {
+    const response = await exports.default.fetch(`${ORIGIN}/connect`);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("text/markdown");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    const text = await response.text();
+    expect(text).toContain(`claude mcp add --transport http --scope user meina ${ORIGIN}/mcp`);
+    expect(text).toContain("get_guide");
+  });
+
   it("keeps the scheduled handler", async () => {
     expect(typeof worker.scheduled).toBe("function");
     await worker.scheduled(createScheduledController(), env);

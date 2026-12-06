@@ -257,6 +257,35 @@ describe("agents drawer (multi-agent provisioning)", () => {
     expect(drawer.querySelector("[data-revoke-agent]")).toBeTruthy();
   });
 
+  it("shows the MCP URL and labels MCP apps apart from setup-link agents", async () => {
+    const dom = buildAgentsDom();
+    const drawer = dom.window.document.getElementById("agentsDrawer");
+    dom.window.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        credentials: [
+          { id: "cred_app", label: "claude-code", prefix: "oauth", kind: "oauth", clientName: "Claude Code", status: "active", lastUsedAt: "2026-12-06T21:57:00.958Z", scopes: ["read", "write"] },
+          { id: "cred_tok", label: "hermes", prefix: "frank_agent_abc", kind: "token", status: "active", lastUsedAt: null, scopes: ["read", "write"] },
+        ],
+      }),
+    });
+
+    click(dom, "#agents-button");
+    await settle(dom);
+
+    const url = drawer.querySelector("#mcp-url");
+    expect(url.value).toBe(`${dom.window.location.origin}/mcp`);
+    expect(drawer.textContent).toContain(`${dom.window.location.origin}/connect`);
+    const app = drawer.querySelector('[data-agent-kind="oauth"]');
+    expect(app.textContent).toContain("MCP app · Claude Code");
+    expect(app.textContent).toContain("last used");
+    expect(app.querySelector("[data-revoke-agent]").textContent).toBe("Disconnect");
+    const token = drawer.querySelector('[data-agent-kind="token"]');
+    expect(token.textContent).toContain("setup link · frank_agent_abc");
+    expect(token.textContent).toContain("never used");
+    expect(token.querySelector("[data-revoke-agent]").textContent).toBe("Revoke");
+  });
+
   it("mints a credential, shows the copy-setup button, and lists the new agent", async () => {
     const dom = buildAgentsDom();
     const drawer = dom.window.document.getElementById("agentsDrawer");
@@ -310,6 +339,6 @@ describe("agents drawer (multi-agent provisioning)", () => {
     click(dom, "[data-revoke-agent]");
     await settle(dom);
 
-    expect(drawer.textContent).toContain("No agent credentials yet.");
+    expect(drawer.textContent).toContain("No agents yet.");
   });
 });

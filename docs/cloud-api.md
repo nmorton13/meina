@@ -82,6 +82,8 @@ Apps that speak MCP connect to `https://meina.frankagent.dev/mcp` (streamable HT
 - **Each app is an agent credential** of kind `oauth`, with `read` and `write` scopes. It has no bearer token (bearer auth only accepts kind `token`); entries it writes are attributed to it, and its rate limits and quotas are the ordinary agent ones. `GET …/agent-credentials` returns `kind` and `clientName` for each credential.
 - **Revoking** the credential from the Agents drawer stops the app at once: `/mcp` checks the credential on every request and refresh is refused. The OAuth grant is deleted too.
 - **Tokens:** access tokens last 1 hour, refresh tokens 90 days.
+- **Setup instructions for agents:** `GET /connect` returns markdown that tells an agent how to add the server in its app (Claude Code, claude.ai and the Claude apps, Codex, ChatGPT, Cursor) and what standing instructions to save. It holds no secrets; connecting still needs the owner's approval.
+- **Dashboard:** the **Agents** drawer shows the MCP URL with a copy button, and lists MCP apps (marked *MCP app* with the client name) next to setup-link agents, each with its last-used time. **Disconnect** on an MCP app revokes it.
 
 | Tool | Does |
 | --- | --- |

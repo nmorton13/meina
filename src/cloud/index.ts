@@ -33,6 +33,7 @@ import {
   withSecurityHeaders,
 } from "./http";
 import { requireOwnerAccess } from "./access";
+import { connectInstructions } from "./connect";
 import { handleAuthorize, meinaOAuthProvider } from "./oauth";
 import { hashText } from "./tokens";
 import {
@@ -247,6 +248,19 @@ async function handle(
 
   if (request.method === "GET" && (url.pathname === "/" || url.pathname === "")) {
     return htmlResponse(renderLandingPage());
+  }
+
+  // Markdown an agent reads to connect itself to the MCP server (public).
+  if (request.method === "GET" && url.pathname === "/connect") {
+    return withSecurityHeaders(
+      new Response(connectInstructions(String(env.APP_ORIGIN).replace(/\/+$/, "")), {
+        headers: {
+          "content-type": "text/markdown; charset=utf-8",
+          "cache-control": "no-store",
+          "x-robots-tag": "noindex",
+        },
+      }),
+    );
   }
 
   if (request.method === "GET" && url.pathname === "/agent-setup") {
