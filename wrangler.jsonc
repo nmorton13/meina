@@ -40,7 +40,7 @@
     "DELETED_WORKSPACE_RETENTION_DAYS": "30",
     "EMAIL_ENABLED": "true",
     "EMAIL_FROM": "no-reply@frankagent.dev",
-    "APP_ORIGIN": "https://work.frankagent.dev",
+    "APP_ORIGIN": "https://meina.frankagent.dev",
     // Old hostnames: dashboard, claim and login pages redirect to APP_ORIGIN;
     // agent, setup-link, share-link and skill routes keep working there.
     "LEGACY_ORIGINS": "https://frankagent.dev",

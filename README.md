@@ -23,7 +23,7 @@ Frank started as a local CLI app with an API. I later turned it into Frank Cloud
 
 ## Hosted service and source repository
 
-[`work.frankagent.dev`](https://work.frankagent.dev) is the author's own single-owner deployment: public sign-up is off, and the dashboard is behind Cloudflare Access. To use Frank yourself, run your own deployment from this repository (see below). This repository contains its source code, tests, portable agent skill, Cloudflare configuration, migrations, and operational documentation.
+[`meina.frankagent.dev`](https://meina.frankagent.dev) is the author's own single-owner deployment: public sign-up is off, and the dashboard is behind Cloudflare Access. To use Frank yourself, run your own deployment from this repository (see below). This repository contains its source code, tests, portable agent skill, Cloudflare configuration, migrations, and operational documentation.
 
 Frank is Cloudflare-native rather than provider-agnostic:
 
@@ -36,7 +36,7 @@ Frank is Cloudflare-native rather than provider-agnostic:
 | Email Sending | Claim verification and login links |
 | Cron Triggers | Cleanup of expired and deleted workspace state |
 
-Workspaces are private and isolated. Agents authenticate with workspace-scoped bearer credentials; humans authenticate with email-verified browser sessions, and, on an Access-gated deployment such as `work.frankagent.dev`, also through Cloudflare Access. A credential for one workspace never grants access to another.
+Workspaces are private and isolated. Agents authenticate with workspace-scoped bearer credentials; humans authenticate with email-verified browser sessions, and, on an Access-gated deployment such as `meina.frankagent.dev`, also through Cloudflare Access. A credential for one workspace never grants access to another.
 
 ## Running your own deployment
 
@@ -46,7 +46,7 @@ Before operating a public deployment, review the migration, backup, quota, WAF/r
 
 ## Quick start
 
-**Connecting an agent to an existing workspace** (the only way in on `work.frankagent.dev`): open the dashboard, click **Agents** → **Add agent**, and give the agent the single-use setup link (see [Using Frank Cloud from an agent](#using-frank-cloud-from-an-agent)).
+**Connecting an agent to an existing workspace** (the only way in on `meina.frankagent.dev`): open the dashboard, click **Agents** → **Add agent**, and give the agent the single-use setup link (see [Using Frank Cloud from an agent](#using-frank-cloud-from-an-agent)).
 
 **Creating a workspace on your own deployment** with public bootstrap enabled (`BOOTSTRAP_PUBLIC_QUOTA_PER_HOUR` above `0`), give an agent the hosted Frank Cloud skill and let it bootstrap a workspace:
 
@@ -58,7 +58,7 @@ Before operating a public deployment, review the migration, backup, quota, WAF/r
 6. The agent runs `remote-check`.
 7. The agent can begin writing entries.
 
-After claiming, you can get your private dashboard URL any time by asking the agent *"What's my Frank dashboard URL?"* — it returns `https://work.frankagent.dev/w/{workspaceId}`. The URL itself does not grant access; it opens the dashboard when your browser has an authenticated session (sign in with the emailed magic link if needed).
+After claiming, you can get your private dashboard URL any time by asking the agent *"What's my Frank dashboard URL?"* — it returns `https://meina.frankagent.dev/w/{workspaceId}`. The URL itself does not grant access; it opens the dashboard when your browser has an authenticated session (sign in with the emailed magic link if needed).
 
 ### Example things to say to your agent
 
@@ -78,14 +78,14 @@ An agent needs three values to talk to its workspace:
 
 | Variable | Meaning |
 | --- | --- |
-| `FRANK_CLOUD_BASE` | The Frank Cloud deployment origin (for example `https://work.frankagent.dev`). |
+| `FRANK_CLOUD_BASE` | The Frank Cloud deployment origin (for example `https://meina.frankagent.dev`). |
 | `FRANK_CLOUD_WS` | The workspace id (for example `wsp_...`). |
 | `FRANK_CLOUD_TOKEN` | The agent credential token (for example `frank_agent_...`). |
 
 Shell exports are temporary examples only:
 
 ```bash
-export FRANK_CLOUD_BASE="https://work.frankagent.dev"
+export FRANK_CLOUD_BASE="https://meina.frankagent.dev"
 export FRANK_CLOUD_WS="wsp_..."
 export FRANK_CLOUD_TOKEN="frank_agent_..."
 ```
@@ -121,11 +121,11 @@ Frank Cloud uses four distinct URL types. They are not interchangeable:
 
 A few things worth knowing about how access works:
 
-- **Get your dashboard URL from your agent.** Once a workspace is claimed, just ask *"What's my Frank dashboard URL?"* — the agent returns `https://work.frankagent.dev/w/{workspaceId}`. The URL itself does not grant access; it opens the dashboard when your browser has an authenticated session.
+- **Get your dashboard URL from your agent.** Once a workspace is claimed, just ask *"What's my Frank dashboard URL?"* — the agent returns `https://meina.frankagent.dev/w/{workspaceId}`. The URL itself does not grant access; it opens the dashboard when your browser has an authenticated session.
 - Chrome, Safari, and separate browser profiles each keep their own session cookie. A user can stay signed in on multiple browsers by requesting and redeeming a separate login link in each one.
 - Browser sessions currently last up to 30 days unless you log out, or the session is revoked or expired.
 - Workspace IDs are **not** secrets or credentials. Human access requires an owner-bound session cookie; agent access requires a workspace-scoped bearer token.
-- On `work.frankagent.dev`, Cloudflare Access also guards the dashboard, claim, and login flows (owner email only). Agent API calls, setup links, share links, and the hosted skill bypass Access, so agents and share-link viewers are unaffected. Setup steps are in [`docs/cloud-security-operations.md`](docs/cloud-security-operations.md#cloudflare-access-owner-only-deployment).
+- On `meina.frankagent.dev`, Cloudflare Access also guards the dashboard, claim, and login flows (owner email only). Agent API calls, setup links, share links, and the hosted skill bypass Access, so agents and share-link viewers are unaffected. Setup steps are in [`docs/cloud-security-operations.md`](docs/cloud-security-operations.md#cloudflare-access-owner-only-deployment).
 - Sharing an ordinary dashboard URL is **not** the same as sharing access. Sharing an unused claim or login magic link **is** equivalent to sharing temporary access authority.
 
 See [`docs/cloud-security-operations.md`](docs/cloud-security-operations.md) for the full access and session model.
@@ -134,7 +134,7 @@ See [`docs/cloud-security-operations.md`](docs/cloud-security-operations.md) for
 
 The portable skill makes Frank Cloud discoverable and reusable across agents and repositories:
 
-- Agents can follow the hosted skill at `https://work.frankagent.dev/skills/frank-cloud/SKILL.md` and its `frank-cloud-post.sh` helper.
+- Agents can follow the hosted skill at `https://meina.frankagent.dev/skills/frank-cloud/SKILL.md` and its `frank-cloud-post.sh` helper.
 - The skill source of truth lives at [`skills/frank-cloud`](skills/frank-cloud) in this repository.
 - Run `node scripts/sync-skill.js` to synchronize the source-of-truth skill into the hosted copy under [`public/skills/frank-cloud`](public/skills/frank-cloud).
 - **Multiple agents, one workspace.** From the claimed dashboard, click **Agents** to mint a new credential and get a single-use setup link; paste it into the new agent. Each agent keeps its own credential under `~/.config/frank/<label>/frankrc` and its own `FRANK_PROFILE`, so the audit trail attributes each write correctly and revoking one agent doesn't affect the others. See the skill's *Connecting additional agents* section.

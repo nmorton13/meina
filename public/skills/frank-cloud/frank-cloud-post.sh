@@ -3,7 +3,7 @@
 # Workspace-scoped, agent-authenticated, idempotent writes.
 #
 # Requires:
-#   FRANK_CLOUD_BASE   e.g. https://work.frankagent.dev
+#   FRANK_CLOUD_BASE   e.g. https://meina.frankagent.dev
 #   FRANK_CLOUD_WS     workspace id, e.g. wsp_...
 #   FRANK_CLOUD_TOKEN  agent credential token, e.g. frank_agent_...
 #
@@ -107,7 +107,7 @@ NODE
     -H 'Content-Type: application/json' \
     -H "Idempotency-Key: ${IDEM_KEY}" \
     -d "${PAYLOAD}"; then
-    echo "Bootstrap failed. This deployment may not allow public sign-up (work.frankagent.dev does not)." >&2
+    echo "Bootstrap failed. This deployment may not allow public sign-up (meina.frankagent.dev does not)." >&2
     echo "Ask the owner for a setup link (dashboard: Agents -> Add agent), then run: frank-cloud-post.sh redeem \"<setup-url>\"" >&2
     exit 1
   fi

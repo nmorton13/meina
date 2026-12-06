@@ -28,15 +28,15 @@ Key properties of access control:
 
 ## Cloudflare Access (owner-only deployment)
 
-The hosted deployment at `work.frankagent.dev` has a single owner. Cloudflare Access sits in front of everything a human uses, and agents keep using workspace-scoped bearer tokens with no Access involvement. Two controls work together:
+The hosted deployment at `meina.frankagent.dev` has a single owner. Cloudflare Access sits in front of everything a human uses, and agents keep using workspace-scoped bearer tokens with no Access involvement. Two controls work together:
 
 1. **Edge:** two Access applications on the same hostname. Access picks the most specific matching path, so the bypass application wins for agent paths.
 2. **Worker:** with `ACCESS_REQUIRED="true"` (set in `wrangler.jsonc`), `src/cloud/access.ts` verifies the Access JWT itself (signature, issuer, audience, expiry, allowed email) on every human-authenticated request: everything that calls `requireHuman`, plus `POST /v1/claims`, `/v1/claim-sessions`, `/v1/login-links`, and `/v1/login-sessions`, which are checked before rate limiting or email. It reads the `Cf-Access-Jwt-Assertion` header on protected paths and the `CF_Authorization` cookie on bypassed ones, so the dashboard's same-origin calls to `/v1/workspaces/*` are still tied to the Access identity. A Frank session cookie alone is not enough, and neither is an Access identity alone. If `ACCESS_REQUIRED` is `"true"` and a secret is missing, owner routes fail closed with `503`; agent routes keep working.
 
 | Access application | Destinations | Policy |
 | --- | --- | --- |
-| `frank` | `work.frankagent.dev` (whole host) | **Allow** → Emails → the owner's email |
-| `frank agents (bypass)` | `work.frankagent.dev/v1/workspaces`, `/a`, `/s`, `/skills`, `/assets`, `/health` | **Bypass** → Everyone |
+| `frank` | `meina.frankagent.dev` (whole host) | **Allow** → Emails → the owner's email |
+| `frank agents (bypass)` | `meina.frankagent.dev/v1/workspaces`, `/a`, `/s`, `/skills`, `/assets`, `/health` | **Bypass** → Everyone |
 
 What each path is for:
 
@@ -50,7 +50,7 @@ Everything else (`/`, `/agent-setup`, `/w/*`, `/claim`, `/verify`, `/login`, and
 ### Setup
 
 1. Zero Trust → Access → Applications → **Add** → **Self-hosted**: name `frank agents (bypass)`, add the destinations above, policy **Bypass** → Everyone. Create this one first so agents never see an Access login.
-2. Add a second self-hosted application named `frank` for `work.frankagent.dev` with no path, policy **Allow** → Emails → the owner's email. Set the session duration to match how often you want to re-enter an Access code (for example 1 week). Copy its **Application Audience (AUD) tag**.
+2. Add a second self-hosted application named `frank` for `meina.frankagent.dev` with no path, policy **Allow** → Emails → the owner's email. Set the session duration to match how often you want to re-enter an Access code (for example 1 week). Copy its **Application Audience (AUD) tag**.
 3. Check that agents still work (`frank-cloud-post.sh remote-check`) and that opening the dashboard asks for Access.
 4. Set the Worker secrets: `ACCESS_TEAM_DOMAIN` (`https://<team>.cloudflareaccess.com`), `ACCESS_AUD` (the `frank` app's AUD tag), and `ACCESS_ALLOWED_EMAILS` (the owner's email; comma-separated if more than one).
 5. Deploy the Worker with `ACCESS_REQUIRED="true"` and `BOOTSTRAP_PUBLIC_QUOTA_PER_HOUR="0"`.
@@ -60,21 +60,21 @@ Everything else (`/`, `/agent-setup`, `/w/*`, `/claim`, `/verify`, `/login`, and
 
 If the owner sees *"Sign in through Cloudflare Access"* in the dashboard, the Access session has expired: reload the page to sign in again.
 
-### Moving the app from `frankagent.dev` to `work.frankagent.dev`
+### Moving the app from `frankagent.dev` to `meina.frankagent.dev`
 
-`APP_ORIGIN` is `https://work.frankagent.dev`, and `LEGACY_ORIGINS` lists `https://frankagent.dev`. While both hostnames route to the Worker:
+`APP_ORIGIN` is `https://meina.frankagent.dev`, and `LEGACY_ORIGINS` lists `https://frankagent.dev`. While both hostnames route to the Worker:
 
-- On the old hostname, `GET` on `/`, `/w/{id}`, `/claim`, `/verify`, `/login`, and `/agent-setup` returns a `308` redirect to the same path on `work.frankagent.dev`. Browsers keep the `#token=` fragment, so claim and login links still work.
+- On the old hostname, `GET` on `/`, `/w/{id}`, `/claim`, `/verify`, `/login`, and `/agent-setup` returns a `308` redirect to the same path on `meina.frankagent.dev`. Browsers keep the `#token=` fragment, so claim and login links still work.
 - Agent API calls, setup links, share links, the skill, and `/health` keep answering on the old hostname, so agents whose `FRANK_CLOUD_BASE` still says `https://frankagent.dev` keep working until their `frankrc` is updated.
 - The old hostname needs **no** Access applications. Every owner route there either redirects or, for the claim/login POSTs and dashboard JSON, is refused with `403` by the Worker's Access check, because no Access JWT reaches it.
-- New setup, share, and claim links use `work.frankagent.dev`. Share links issued before the move keep working while the old hostname routes to the Worker.
+- New setup, share, and claim links use `meina.frankagent.dev`. Share links issued before the move keep working while the old hostname routes to the Worker.
 
 Order:
 
-1. Add `work.frankagent.dev` as a custom domain on the Worker. Keep `frankagent.dev` attached.
-2. Create the Access applications above on `work.frankagent.dev`, then set the Access secrets.
-3. Deploy. Sign in once at `https://work.frankagent.dev/w/{workspaceId}` (browser sessions are per hostname) and update bookmarks.
-4. In each agent's `frankrc`, change `FRANK_CLOUD_BASE` to `https://work.frankagent.dev`, run `frank-cloud-post.sh remote-check`, and run `frank-cloud-post.sh skill-update`.
+1. Add `meina.frankagent.dev` as a custom domain on the Worker. Keep `frankagent.dev` attached.
+2. Create the Access applications above on `meina.frankagent.dev`, then set the Access secrets.
+3. Deploy. Sign in once at `https://meina.frankagent.dev/w/{workspaceId}` (browser sessions are per hostname) and update bookmarks.
+4. In each agent's `frankrc`, change `FRANK_CLOUD_BASE` to `https://meina.frankagent.dev`, run `frank-cloud-post.sh remote-check`, and run `frank-cloud-post.sh skill-update`.
 5. When no agent uses the old hostname (the dashboard's **Agents** drawer shows last use), detach it from the Worker or point it at a landing page, and remove it from `LEGACY_ORIGINS`.
 
 ## Application limits

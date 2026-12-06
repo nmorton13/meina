@@ -35,7 +35,7 @@ interface __BaseEnv_Env {
 	DELETED_WORKSPACE_RETENTION_DAYS: "30";
 	EMAIL_ENABLED: "true";
 	EMAIL_FROM: "no-reply@frankagent.dev";
-	APP_ORIGIN: "https://work.frankagent.dev";
+	APP_ORIGIN: "https://meina.frankagent.dev";
 	LEGACY_ORIGINS: "https://frankagent.dev";
 	ACCESS_REQUIRED: "true";
 	WORKSPACES: DurableObjectNamespace<import("./src/cloud/index").Workspace>;

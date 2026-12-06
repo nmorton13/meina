@@ -33,7 +33,7 @@ The `test:helper` suite (`node tests/frank-cloud-helper.test.js`) already boots 
 Set the base URL for the Frank Cloud deployment being checked:
 
 ```bash
-export FRANK_CLOUD_BASE="https://work.frankagent.dev"
+export FRANK_CLOUD_BASE="https://meina.frankagent.dev"
 ```
 
 Check the health endpoint and the hosted skill:
