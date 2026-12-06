@@ -83,9 +83,9 @@
   "kv_namespaces": [
     {
       // MCP OAuth clients, grants and tokens (@cloudflare/workers-oauth-provider).
-      // TODO before deploy: create the namespace and set its id.
+      // Namespace title: meina-oauth (not frank-memory's OAUTH_KV).
       "binding": "OAUTH_KV",
-      "id": "00000000000000000000000000000000"
+      "id": "e649eb3848a94ee4be8fdda480af7422"
     }
   ],
   "durable_objects": {

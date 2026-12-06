@@ -202,7 +202,7 @@ Rotate any time with `npx wrangler secret put BOOTSTRAP_TOKEN`; secrets take eff
 
 1. Export remote D1 and record a Time Travel bookmark using the procedure above.
 2. Apply migrations through `0011_oauth_credentials.sql` in numeric order.
-   For the MCP server, also create the `OAUTH_KV` namespace (`wrangler kv namespace create OAUTH_KV`), put its id in `wrangler.jsonc`, and add `/mcp`, `/token`, `/register` and `/.well-known` to the bypass application before deploying.
+   For the MCP server, also create a KV namespace for `OAUTH_KV` (`cf kv namespaces create --title meina-oauth`), put its id in `wrangler.jsonc`, and add `/mcp`, `/token`, `/register` and `/.well-known` to the bypass application before deploying.
 3. Verify `BOOTSTRAP_TOKEN` remains a Cloudflare secret, not a Wrangler plaintext variable, and is at least 128 bits.
    On an Access-gated deployment, also verify `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`, and `ACCESS_ALLOWED_EMAILS` are set as secrets before deploying with `ACCESS_REQUIRED="true"` (see *Cloudflare Access* above).
 4. Run `npm run typecheck`, `npm test`, `npm audit --omit=dev`, and `npm run cf:check`.
