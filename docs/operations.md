@@ -1,8 +1,8 @@
 # Operations and smoke checks
 
-For Frank Cloud deployment, abuse controls, billing alerts, WAF rules, and the emergency-disable checklist, also follow [`cloud-security-operations.md`](cloud-security-operations.md).
+For Meina deployment, abuse controls, billing alerts, WAF rules, and the emergency-disable checklist, also follow [`cloud-security-operations.md`](cloud-security-operations.md).
 
-Run these checks after a Frank Cloud change and after restoring a database. For schema or storage changes, first follow the D1 backup procedure in [`cloud-security-operations.md`](cloud-security-operations.md).
+Run these checks after a Meina change and after restoring a database. For schema or storage changes, first follow the D1 backup procedure in [`cloud-security-operations.md`](cloud-security-operations.md).
 
 ## Repository checks
 
@@ -30,7 +30,7 @@ The `test:helper` suite (`node tests/frank-cloud-helper.test.js`) already boots 
 
 ## Running-service checks
 
-Set the base URL for the Frank Cloud deployment being checked:
+Set the base URL for the Meina deployment being checked:
 
 ```bash
 export FRANK_CLOUD_BASE="https://meina.frankagent.dev"

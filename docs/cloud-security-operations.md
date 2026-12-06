@@ -1,10 +1,10 @@
-# Frank Cloud security and cost controls
+# Meina security and cost controls
 
-Frank Cloud isolates each workspace with workspace-bound agent credentials and human ownership sessions. Agent, claim, verification, login, and browser-session credentials are stored as hashes. Claim and magic-link capabilities are placed in URL fragments, then exchanged through same-origin JSON POST requests; fragments are removed from browser history by the page scripts.
+Meina isolates each workspace with workspace-bound agent credentials and human ownership sessions. Agent, claim, verification, login, and browser-session credentials are stored as hashes. Claim and magic-link capabilities are placed in URL fragments, then exchanged through same-origin JSON POST requests; fragments are removed from browser history by the page scripts.
 
 ## The four URL types and session model
 
-Frank Cloud uses four distinct URL types with very different properties:
+Meina uses four distinct URL types with very different properties:
 
 | Type | Example | Expires | Reusable | Grants access? |
 | --- | --- | ---: | ---: | --- |
@@ -31,7 +31,7 @@ Key properties of access control:
 The hosted deployment at `meina.frankagent.dev` has a single owner. Cloudflare Access sits in front of everything a human uses, and agents keep using workspace-scoped bearer tokens with no Access involvement. Two controls work together:
 
 1. **Edge:** two Access applications on the same hostname. Access picks the most specific matching path, so the bypass application wins for agent paths.
-2. **Worker:** with `ACCESS_REQUIRED="true"` (set in `wrangler.jsonc`), `src/cloud/access.ts` verifies the Access JWT itself (signature, issuer, audience, expiry, allowed email) on every human-authenticated request: everything that calls `requireHuman`, plus `POST /v1/claims`, `/v1/claim-sessions`, `/v1/login-links`, and `/v1/login-sessions`, which are checked before rate limiting or email. It reads the `Cf-Access-Jwt-Assertion` header on protected paths and the `CF_Authorization` cookie on bypassed ones, so the dashboard's same-origin calls to `/v1/workspaces/*` are still tied to the Access identity. A Frank session cookie alone is not enough, and neither is an Access identity alone. If `ACCESS_REQUIRED` is `"true"` and a secret is missing, owner routes fail closed with `503`; agent routes keep working.
+2. **Worker:** with `ACCESS_REQUIRED="true"` (set in `wrangler.jsonc`), `src/cloud/access.ts` verifies the Access JWT itself (signature, issuer, audience, expiry, allowed email) on every human-authenticated request: everything that calls `requireHuman`, plus `POST /v1/claims`, `/v1/claim-sessions`, `/v1/login-links`, and `/v1/login-sessions`, which are checked before rate limiting or email. It reads the `Cf-Access-Jwt-Assertion` header on protected paths and the `CF_Authorization` cookie on bypassed ones, so the dashboard's same-origin calls to `/v1/workspaces/*` are still tied to the Access identity. A Meina session cookie alone is not enough, and neither is an Access identity alone. If `ACCESS_REQUIRED` is `"true"` and a secret is missing, owner routes fail closed with `503`; agent routes keep working.
 
 | Access application | Destinations | Policy |
 | --- | --- | --- |
@@ -40,7 +40,7 @@ The hosted deployment at `meina.frankagent.dev` has a single owner. Cloudflare A
 
 What each path is for:
 
-- `/v1/workspaces/*`: the agent API (bearer token) and the dashboard's JSON calls (Frank session cookie plus the Access cookie, checked by the Worker). This prefix also matches `POST /v1/workspaces` (sign-up), which Access cannot separate by method, so public sign-up is turned off in the Worker with `BOOTSTRAP_PUBLIC_QUOTA_PER_HOUR="0"`. Operator bootstrap with `Bootstrap-Token` still works.
+- `/v1/workspaces/*`: the agent API (bearer token) and the dashboard's JSON calls (Meina session cookie plus the Access cookie, checked by the Worker). This prefix also matches `POST /v1/workspaces` (sign-up), which Access cannot separate by method, so public sign-up is turned off in the Worker with `BOOTSTRAP_PUBLIC_QUOTA_PER_HOUR="0"`. Operator bootstrap with `Bootstrap-Token` still works.
 - `/a/*`: single-use agent setup links redeemed by a new agent.
 - `/s/*`: read-only share links, for viewers without an Access login. `/assets/*` serves the stylesheet those pages need.
 - `/skills/*` and `/health`: the hosted skill and helper, and the uptime check.
@@ -54,7 +54,7 @@ Everything else (`/`, `/agent-setup`, `/w/*`, `/claim`, `/verify`, `/login`, and
 3. Check that agents still work (`frank-cloud-post.sh remote-check`) and that opening the dashboard asks for Access.
 4. Set the Worker secrets: `ACCESS_TEAM_DOMAIN` (`https://<team>.cloudflareaccess.com`), `ACCESS_AUD` (the `frank` app's AUD tag), and `ACCESS_ALLOWED_EMAILS` (the owner's email; comma-separated if more than one).
 5. Deploy the Worker with `ACCESS_REQUIRED="true"` and `BOOTSTRAP_PUBLIC_QUOTA_PER_HOUR="0"`.
-6. Smoke-test: the dashboard loads after Access and Frank sign-in; an agent can write and read; a share link opens in a private window without Access; `curl` to `/v1/login-links` without Access returns `403`.
+6. Smoke-test: the dashboard loads after Access and Meina sign-in; an agent can write and read; a share link opens in a private window without Access; `curl` to `/v1/login-links` without Access returns `403`.
 
 **Rollback:** set `ACCESS_REQUIRED` to `"false"` and redeploy. This turns off only the Worker check; the Access applications can stay. Deleting the `frank` application while `ACCESS_REQUIRED` is `"true"` locks the owner out (every owner request returns `403`) but does not affect agents.
 
@@ -212,7 +212,7 @@ This release changes claim/login capabilities from query-string IDs to fragment 
 
 ## Residual risks
 
-At the entry ceiling, closing an existing todo/blocker remains available, but Frank omits the additional convenience `done` audit row rather than exceeding the cap. Summary and export responses include `truncated` metadata whenever configured bounds omit data.
+At the entry ceiling, closing an existing todo/blocker remains available, but Meina omits the additional convenience `done` audit row rather than exceeding the cap. Summary and export responses include `truncated` metadata whenever configured bounds omit data.
 
 Abandoned workspaces transition to `deleting` before capabilities are revoked and Durable Object data is erased. Failed deletions remain retryable; deleted directory tombstones are cascade-deleted after the configured incident-review retention.
 
