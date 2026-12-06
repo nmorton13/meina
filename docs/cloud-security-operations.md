@@ -71,7 +71,7 @@ If the owner sees *"Sign in through Cloudflare Access"* in the dashboard, the Ac
 
 Order:
 
-1. Add `meina.frankagent.dev` as a custom domain on the Worker. Keep `frankagent.dev` attached.
+1. Both hostnames are listed as Custom Domains in `wrangler.jsonc` `routes`, so `wrangler deploy` attaches `meina.frankagent.dev` (DNS record and certificate included) and keeps `frankagent.dev`. Check the deploy output lists both. If the bare domain is attached as a zone route rather than a Custom Domain, change it in the dashboard first, or the deploy may fail on the existing DNS record.
 2. Create the Access applications above on `meina.frankagent.dev`, then set the Access secrets.
 3. Deploy. Sign in once at `https://meina.frankagent.dev/w/{workspaceId}` (browser sessions are per hostname) and update bookmarks.
 4. In each agent's `frankrc`, change `FRANK_CLOUD_BASE` to `https://meina.frankagent.dev`, run `frank-cloud-post.sh remote-check`, and run `frank-cloud-post.sh skill-update`.

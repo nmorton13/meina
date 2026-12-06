@@ -5,6 +5,15 @@
   "compatibility_date": "2026-08-07",
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": false,
+  // Both hostnames are Workers Custom Domains (wrangler deploy attaches them and
+  // creates DNS + certificates). meina.frankagent.dev is APP_ORIGIN; the bare
+  // domain stays attached during the move so agents with the old
+  // FRANK_CLOUD_BASE keep working (see LEGACY_ORIGINS). Remove it from both
+  // places once no agent uses it.
+  "routes": [
+    { "pattern": "meina.frankagent.dev", "custom_domain": true },
+    { "pattern": "frankagent.dev", "custom_domain": true }
+  ],
   "observability": {
     "enabled": true,
     "head_sampling_rate": 0.01
