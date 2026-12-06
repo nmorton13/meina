@@ -441,8 +441,12 @@ describe("Frank Cloud security regressions", () => {
 
     const cross = await exports.default.fetch(`https://frank.test/w/${second.workspace.id}`, {
       headers: { cookie: firstCookie },
+      redirect: "manual",
     });
-    expect(cross.status).toBe(401);
+    // No workspace data: the dashboard page sends the browser to sign in.
+    expect(cross.status).toBe(303);
+    expect(cross.headers.get("location")).toBe("/login");
+    expect(await cross.text()).toBe("");
 
     const malformed = await exports.default.fetch(
       `https://frank.test/v1/workspaces/${first.workspace.id}/entries/1/close`,
@@ -458,8 +462,12 @@ describe("Frank Cloud security regressions", () => {
     expect(logout.headers.get("set-cookie")).toContain("Max-Age=0");
     const after = await exports.default.fetch(`https://frank.test/w/${first.workspace.id}`, {
       headers: { cookie: firstCookie },
+      redirect: "manual",
     });
-    expect(after.status).toBe(401);
+    // No workspace data: the dashboard page sends the browser to sign in.
+    expect(after.status).toBe(303);
+    expect(after.headers.get("location")).toBe("/login");
+    expect(await after.text()).toBe("");
   });
 
   it("shares recipient email budgets across claim requests", async () => {

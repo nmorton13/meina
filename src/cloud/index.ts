@@ -746,7 +746,17 @@ async function handle(
   const workspacePage = pathMatch(url.pathname, /^\/w\/([^/]+)$/);
   if (request.method === "GET" && workspacePage) {
     const workspaceId = decodeURIComponent(workspacePage[1]!);
-    await requireHuman(env, request, workspaceId);
+    try {
+      await requireHuman(env, request, workspaceId);
+    } catch (error) {
+      // A browser without a Frank session (new browser, expired session, or a
+      // new hostname) gets the sign-in page instead of a bare JSON error. The
+      // login page returns to this dashboard after sign-in.
+      if (error instanceof HttpError && error.status === 401) {
+        return redirectResponse("/login", 303);
+      }
+      throw error;
+    }
     const directory = await env.DIRECTORY.prepare(`
       SELECT display_name AS displayName, page_title AS pageTitle
       FROM workspaces WHERE id = ? AND state = 'active'

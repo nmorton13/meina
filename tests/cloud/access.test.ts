@@ -139,7 +139,14 @@ describe("Cloudflare Access gate (ACCESS_REQUIRED=true)", () => {
     const page = await call(`https://frank.test/w/${ws.id}`, {
       headers: { "cf-access-jwt-assertion": await sign({ email: OWNER }) },
     });
-    expect(page.status).toBe(401);
+    // The dashboard page sends a browser without a Frank session to sign in.
+    expect(page.status).toBe(303);
+    expect(page.headers.get("location")).toBe("/login");
+    // JSON routes still answer 401.
+    const json = await call(`https://frank.test/w/${ws.id}/status`, {
+      headers: { "cf-access-jwt-assertion": await sign({ email: OWNER }) },
+    });
+    expect(json.status).toBe(401);
   });
 
   it("rejects other emails, other applications, other teams, and service tokens", async () => {
