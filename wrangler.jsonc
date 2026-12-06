@@ -9,14 +9,10 @@
   // Documents from client URLs and must only reach the public internet.
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "workers_dev": false,
-  // Both hostnames are Workers Custom Domains (wrangler deploy attaches them and
-  // creates DNS + certificates). meina.frankagent.dev is APP_ORIGIN; the bare
-  // domain stays attached during the move so agents with the old
-  // base URL keep working (see LEGACY_ORIGINS). Remove it from both
-  // places once no agent uses it.
+  // A Workers Custom Domain (wrangler deploy attaches it and creates the DNS
+  // record and certificate). The bare frankagent.dev was retired 2026-12-06.
   "routes": [
-    { "pattern": "meina.frankagent.dev", "custom_domain": true },
-    { "pattern": "frankagent.dev", "custom_domain": true }
+    { "pattern": "meina.frankagent.dev", "custom_domain": true }
   ],
   "observability": {
     "enabled": true,
@@ -54,9 +50,6 @@
     "EMAIL_ENABLED": "true",
     "EMAIL_FROM": "no-reply@frankagent.dev",
     "APP_ORIGIN": "https://meina.frankagent.dev",
-    // Old hostnames: dashboard, claim and login pages redirect to APP_ORIGIN;
-    // agent, setup-link, share-link and MCP routes keep working there.
-    "LEGACY_ORIGINS": "https://frankagent.dev",
     // Owner-only deployment: dashboard, claim and login require Cloudflare Access
     // (secrets ACCESS_TEAM_DOMAIN, ACCESS_AUD, ACCESS_ALLOWED_EMAILS). Agent,
     // share-link, setup-link and MCP routes are unaffected. See

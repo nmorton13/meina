@@ -61,22 +61,14 @@ Everything else (`/`, `/agent-setup`, `/w/*`, `/claim`, `/verify`, `/login`, `/a
 
 If the owner sees *"Sign in through Cloudflare Access"* in the dashboard, the Access session has expired: reload the page to sign in again.
 
-### Moving the app from `frankagent.dev` to `meina.frankagent.dev`
+### Changing the hostname
 
-`APP_ORIGIN` is `https://meina.frankagent.dev`, and `LEGACY_ORIGINS` lists `https://frankagent.dev`. While both hostnames route to the Worker:
+The app moved from `frankagent.dev` to `meina.frankagent.dev` in December 2026; the old hostname was retired once every agent used the new MCP URL. For a future move, the Worker supports a transition period:
 
-- On the old hostname, `GET` on `/`, `/w/{id}`, `/claim`, `/verify`, `/login`, and `/agent-setup` returns a `308` redirect to the same path on `meina.frankagent.dev`. Browsers keep the `#token=` fragment, so claim and login links still work.
-- Agent API calls, the MCP server, setup links, share links, and `/health` keep answering on the old hostname, so agents whose base URL still says `https://frankagent.dev` keep working until their config is updated.
-- The old hostname needs **no** Access applications. Every owner route there either redirects or, for the claim/login POSTs and dashboard JSON, is refused with `403` by the Worker's Access check, because no Access JWT reaches it.
-- New setup, share, and claim links use `meina.frankagent.dev`. Share links issued before the move keep working while the old hostname routes to the Worker.
-
-Order:
-
-1. Both hostnames are listed as Custom Domains in `wrangler.jsonc` `routes`, so `wrangler deploy` attaches `meina.frankagent.dev` (DNS record and certificate included) and keeps `frankagent.dev`. Check the deploy output lists both. If the bare domain is attached as a zone route rather than a Custom Domain, change it in the dashboard first, or the deploy may fail on the existing DNS record.
-2. Create the Access applications above on `meina.frankagent.dev`, then set the Access secrets.
-3. Deploy. Sign in once at `https://meina.frankagent.dev/w/{workspaceId}` (browser sessions are per hostname) and update bookmarks.
-4. Connect agents to `https://meina.frankagent.dev/mcp` (see `/connect`).
-5. When no agent uses the old hostname (the dashboard's **Agents** drawer shows last use), detach it from the Worker or point it at a landing page, and remove it from `LEGACY_ORIGINS`.
+- Add the new hostname as a Custom Domain in `wrangler.jsonc` `routes` next to the old one, set `APP_ORIGIN` to the new origin, and set `LEGACY_ORIGINS` to the old one (comma-separated if several).
+- On an old hostname, `GET` on `/`, `/w/{id}`, `/claim`, `/verify`, `/login`, `/agent-setup`, `/authorize` and `/connect` returns a `308` redirect to the same path on `APP_ORIGIN` (browsers keep the `#token=` fragment). Agent API, MCP, setup-link, share-link and `/health` routes keep answering there.
+- Create the Access applications on the new hostname and update `ACCESS_AUD` before deploying. Browser sessions are per hostname, so the owner signs in again.
+- Reconnect agents to the new `/mcp` URL. When the **Agents** drawer shows none using the old hostname, remove it from `routes` and `LEGACY_ORIGINS` and deploy.
 
 ## Application limits
 
