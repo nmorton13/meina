@@ -1,5 +1,7 @@
 # Meina
 
+**M**anaged **E**xecution, **I**ssues & **N**ext **A**ctions
+
 [![Test](https://github.com/nmorton13/frank/actions/workflows/test.yml/badge.svg)](https://github.com/nmorton13/frank/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 

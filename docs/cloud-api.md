@@ -1,6 +1,6 @@
 # Meina HTTP API
 
-Meina is a hosted service on Cloudflare Workers. Responses containing private data use `Cache-Control: no-store` and all routes receive the configured security headers.
+Meina (Managed Execution, Issues & Next Actions) is a hosted service on Cloudflare Workers. Responses containing private data use `Cache-Control: no-store` and all routes receive the configured security headers.
 
 ## Bootstrap and capability handling
 

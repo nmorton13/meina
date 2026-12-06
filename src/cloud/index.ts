@@ -749,7 +749,7 @@ async function handle(
     try {
       await requireHuman(env, request, workspaceId);
     } catch (error) {
-      // A browser without a Frank session (new browser, expired session, or a
+      // A browser without a Meina session (new browser, expired session, or a
       // new hostname) gets the sign-in page instead of a bare JSON error. The
       // login page returns to this dashboard after sign-in.
       if (error instanceof HttpError && error.status === 401) {
@@ -891,15 +891,15 @@ function renderLandingPage(): string {
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Frank — a work log for you and your agents</title>
+    <title>Meina — a work log for you and your agents</title>
     <link rel="stylesheet" href="/assets/frank.css">
   </head>
   <body class="admin-page cloud-workspace claim-workspace">
     <main class="admin-shell">
       <header class="admin-header">
-        <p class="eyebrow">Frank</p>
+        <p class="eyebrow" title="Managed Execution, Issues &amp; Next Actions">Meina · Managed Execution, Issues &amp; Next Actions</p>
         <h1>A work log for you and your agents.</h1>
-        <p>Frank is a small, agent-first work log. Your agents write notes, todos, blockers, and status updates; you review them on a private dashboard and check off open loops when they are done.</p>
+        <p>Meina is a small, agent-first work log. Your agents write notes, todos, blockers, and status updates; you review them on a private dashboard and check off open loops when they are done.</p>
       </header>
       <section class="admin-card">
         <h2>What you get</h2>
@@ -912,15 +912,15 @@ function renderLandingPage(): string {
       <section class="admin-card">
         <h2>Get started</h2>
         <p>This deployment has a single owner, and public sign-up is off. To connect an agent, open your dashboard, click <strong>Agents</strong> → <strong>Add agent</strong>, and tell your agent:</p>
-        <pre><code>Read @url:\`&lt;setup-url&gt;\` and set up Frank for me.</code></pre>
-        <p>Want your own Frank? The source is open: run your own deployment from the repository.</p>
+        <pre><code>Read @url:\`&lt;setup-url&gt;\` and set up Meina for me.</code></pre>
+        <p>Want your own Meina? The source is open: run your own deployment from the repository.</p>
         <p>Once it is set up, just tell your agent what to log and which project it belongs to:</p>
         <ul>
-          <li>Log to Frank under the <strong>dragon-ranch</strong> project: I'm teaching the wyverns to fetch.</li>
-          <li>Add a Frank todo to the <strong>pizza-quest</strong> project: find the perfect crust recipe.</li>
-          <li>Log a blocker to Frank under <strong>spaceship</strong>: waiting on the warp core before we can test the jump.</li>
-          <li>Record a Frank decision in the <strong>garden</strong> project: we're going with heirloom tomatoes over hybrids because they taste better.</li>
-          <li>Write a Frank session summary for today's work on the <strong>robot-butler</strong> project.</li>
+          <li>Log to Meina under the <strong>dragon-ranch</strong> project: I'm teaching the wyverns to fetch.</li>
+          <li>Add a Meina todo to the <strong>pizza-quest</strong> project: find the perfect crust recipe.</li>
+          <li>Log a blocker to Meina under <strong>spaceship</strong>: waiting on the warp core before we can test the jump.</li>
+          <li>Record a Meina decision in the <strong>garden</strong> project: we're going with heirloom tomatoes over hybrids because they taste better.</li>
+          <li>Write a Meina session summary for today's work on the <strong>robot-butler</strong> project.</li>
         </ul>
         <p><a href="/login">Sign in →</a> open your claimed workspace dashboard.</p>
         <p><a href="/health">Health →</a> check service status.</p>
@@ -936,20 +936,20 @@ function renderAgentSetupPage(): string {
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Frank agent setup</title>
+    <title>Meina agent setup</title>
     <link rel="stylesheet" href="/assets/frank.css">
   </head>
   <body class="admin-page cloud-workspace claim-workspace">
     <main class="admin-shell">
       <header class="admin-header">
-        <p class="eyebrow">Frank / agent setup</p>
+        <p class="eyebrow">Meina / agent setup</p>
         <h1>Connect an agent to Frank.</h1>
-        <p>Frank Cloud is an agent-first work log. To let an agent (Claude Code, Codex, Cursor, Hermes, ...) write to your workspace, install the portable skill below.</p>
+        <p>Meina is an agent-first work log. To let an agent (Claude Code, Codex, Cursor, Hermes, ...) write to your workspace, install the portable skill below.</p>
       </header>
       <section class="admin-card">
         <h2>Tell your agent</h2>
         <p>From your dashboard, click <strong>Agents</strong> → <strong>Add agent</strong> to get a single-use setup link, then tell your agent:</p>
-        <pre><code>Read @url:\`&lt;setup-url&gt;\` and set up Frank for me.</code></pre>
+        <pre><code>Read @url:\`&lt;setup-url&gt;\` and set up Meina for me.</code></pre>
         <ol>
           <li>The agent reads the hosted skill and redeems the setup link once, receiving its own write credential.</li>
           <li>The agent stores the credential in its own <code>frankrc</code> profile.</li>
@@ -983,13 +983,13 @@ function renderClaimPage(): string {
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Claim your Frank workspace</title>
+    <title>Claim your Meina workspace</title>
     <link rel="stylesheet" href="/assets/frank.css">
   </head>
   <body class="admin-page cloud-workspace claim-workspace">
     <main class="admin-shell">
       <header class="admin-header">
-        <p class="eyebrow">Frank / workspace claim</p>
+        <p class="eyebrow">Meina / workspace claim</p>
         <h1>Make it yours.</h1>
         <p>Your agent created this workspace. Add your email to claim the private human view.</p>
       </header>
@@ -1014,7 +1014,7 @@ function renderVerifyPage(): string {
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Verify your Frank workspace</title>
+    <title>Verify your Meina workspace</title>
     <link rel="stylesheet" href="/assets/frank.css">
   </head>
   <body class="admin-page cloud-workspace claim-workspace">
@@ -1035,15 +1035,15 @@ function renderLoginPage(): string {
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Sign in to Frank</title>
+    <title>Sign in to Meina</title>
     <link rel="stylesheet" href="/assets/frank.css">
   </head>
   <body class="admin-page cloud-workspace claim-workspace">
     <main class="admin-shell">
       <header class="admin-header">
-        <p class="eyebrow">Frank / sign in</p>
+        <p class="eyebrow">Meina / sign in</p>
         <h1>Come back in.</h1>
-        <p>Enter your verified email and Frank will send a one-time link to your private workspace.</p>
+        <p>Enter your verified email and Meina will send a one-time link to your private workspace.</p>
       </header>
       <section class="admin-card">
         <form id="login-form">
@@ -1065,7 +1065,7 @@ function renderWorkspace(
   directory: WorkspaceDirectoryRow,
   projection: WorkspaceStatusProjection,
 ): string {
-  const title = directory.pageTitle || directory.displayName || "Frank";
+  const title = directory.pageTitle || directory.displayName || "Meina";
 
   // Group open loops by project, then by type, with collapsible sections —
   // matching the local dashboard. Each loop keeps its completion checkbox.
@@ -1171,7 +1171,7 @@ function renderWorkspace(
             </li>`,
         )
         .join("")
-    : '<li class="empty">No recent Frank activity.</li>';
+    : '<li class="empty">No recent Meina activity.</li>';
 
   return `<!doctype html>
 <html lang="en">
@@ -1189,7 +1189,7 @@ function renderWorkspace(
         <div class="brand">
           <div class="logo" aria-hidden="true"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M14 26h36"/><path d="M22 25c1-8 4-13 10-13s9 5 10 13"/><path d="M18 36c4-3 9-3 14 0 5-3 10-3 14 0"/><circle cx="24" cy="36" r="6"/><circle cx="40" cy="36" r="6"/><path d="M30 36h4"/><path d="M21 49c7 4 15 4 22 0"/></svg></div>
           <div>
-            <div class="kicker">Frank / workspace</div>
+            <div class="kicker">Meina / workspace</div>
             <h1>${htmlEscape(title)}</h1>
             <p class="sub">Review what your agents have recorded. Check off a todo or blocker when it is done.</p>
           </div>
@@ -1224,7 +1224,7 @@ function renderWorkspace(
           </section>
         </div>
       </main>
-      <div class="footer"><span><a href="/skills/frank-cloud/SKILL.md" class="skill-link">Frank agent skill</a> · Auto-refreshes every 30 seconds</span></div>
+      <div class="footer"><span>Meina · Managed Execution, Issues &amp; Next Actions · <a href="/skills/frank-cloud/SKILL.md" class="skill-link">Meina agent skill</a> · Auto-refreshes every 30 seconds</span></div>
     </div>
     <div class="drawer-backdrop" id="drawerBackdrop" hidden></div>
     <aside
@@ -1278,7 +1278,7 @@ function renderSharedWorkspace(
   directory: WorkspaceDirectoryRow,
   projection: WorkspaceStatusProjection,
 ): string {
-  const title = directory.pageTitle || directory.displayName || "Frank";
+  const title = directory.pageTitle || directory.displayName || "Meina";
 
   function groupOpenLoops(entries: WorkspaceEntry[]): string {
     if (!entries.length) return '<li class="empty-state">No open loops. The page is clear.</li>';
@@ -1372,7 +1372,7 @@ function renderSharedWorkspace(
             </li>`,
         )
         .join("")
-    : '<li class="empty">No recent Frank activity.</li>';
+    : '<li class="empty">No recent Meina activity.</li>';
 
   return `<!doctype html>
 <html lang="en">
@@ -1390,7 +1390,7 @@ function renderSharedWorkspace(
         <div class="brand">
           <div class="logo" aria-hidden="true"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M14 26h36"/><path d="M22 25c1-8 4-13 10-13s9 5 10 13"/><path d="M18 36c4-3 9-3 14 0 5-3 10-3 14 0"/><circle cx="24" cy="36" r="6"/><circle cx="40" cy="36" r="6"/><path d="M30 36h4"/><path d="M21 49c7 4 15 4 22 0"/></svg></div>
           <div>
-            <div class="kicker">Frank / shared view</div>
+            <div class="kicker">Meina / shared view</div>
             <h1>${htmlEscape(title)}</h1>
             <p class="sub">Read-only view shared by the workspace owner.</p>
           </div>
@@ -1421,7 +1421,7 @@ function renderSharedWorkspace(
           </section>
         </div>
       </main>
-      <div class="footer"><span>Read-only shared view · no changes can be made from this link</span></div>
+      <div class="footer"><span>Meina · Managed Execution, Issues &amp; Next Actions · Read-only shared view · no changes can be made from this link</span></div>
     </div>
   </body>
 </html>`;

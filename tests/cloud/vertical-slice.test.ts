@@ -197,8 +197,9 @@ describe("Frank Cloud first vertical slice", () => {
     expect(storedCredential?.tokenPrefix).not.toBe(first.agentCredential.token);
 
     const verificationEmail = await claimEmailFor(first, "owner@example.com");
-    expect(verificationEmail.subject).toBe("Verify your Frank workspace");
-    expect(verificationEmail.html).toContain("Verify and open Frank");
+    expect(verificationEmail.subject).toBe("Verify your Meina workspace");
+    expect(verificationEmail.html).toContain("Verify and open Meina");
+    expect(verificationEmail.text).toContain("Managed Execution, Issues & Next Actions");
     const verification = await consumeLink(linkFrom(verificationEmail, "verify"));
     await expect(verification.response.clone().json()).resolves.toEqual({ workspaceId: first.workspace.id });
     const cookie = verification.cookie;

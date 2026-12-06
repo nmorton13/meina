@@ -722,7 +722,7 @@ async function refreshDashboard() {
             </li>`,
             )
             .join("")
-        : '<li class="empty">No recent Frank activity.</li>';
+        : '<li class="empty">No recent Meina activity.</li>';
     }
   } catch {
     // Transient network/refresh errors are ignored; the next tick retries.

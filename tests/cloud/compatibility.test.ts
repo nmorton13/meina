@@ -235,7 +235,7 @@ describe("Frank Cloud portable compatibility fixtures", () => {
       "/summary?date=2026-01-15",
     );
     expect(januaryFifteenth.body).toContain(
-      "No Frank entries were captured for this date.",
+      "No Meina entries were captured for this date.",
     );
     const summaryCount = await runInDurableObject(stub, (_instance, state) =>
       state.storage.sql
@@ -450,7 +450,7 @@ describe("Frank Cloud portable compatibility fixtures", () => {
     expect(headingOffsets).toEqual([...headingOffsets].sort((a, b) => a - b));
     expect(summary.body).toBe(fixture.expected.summaryBody.replace("{{date}}", summary.date));
     const yesterday = await getJson<{ body: string }>(workspace, "/summary?date=yesterday");
-    expect(yesterday.body).toContain("No Frank entries were captured for this date.");
+    expect(yesterday.body).toContain("No Meina entries were captured for this date.");
 
     const isolated = await bootstrap();
     const crossWorkspaceRead = await exports.default.fetch(

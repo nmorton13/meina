@@ -27,6 +27,7 @@ describe("Frank Cloud foundation", () => {
     const html = await response.text();
     expect(html).toContain("A work log for you and your agents");
     expect(html).toContain("Add agent");
+    expect(html).toContain("Managed Execution, Issues &amp; Next Actions");
     expect(html).not.toContain("public API");
     expect(html).toContain("/login");
   });
@@ -45,7 +46,7 @@ describe("Frank Cloud foundation", () => {
     expect(skill.status).toBe(200);
     expect(skill.headers.get("content-type")).toContain("markdown");
     const skillBody = await skill.text();
-    expect(skillBody).toContain("Frank Cloud Work Log Skill");
+    expect(skillBody).toContain("Meina Work Log Skill");
 
     const helper = await exports.default.fetch(
       "https://frank.test/skills/frank-cloud/frank-cloud-post.sh",

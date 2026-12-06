@@ -2,7 +2,7 @@
 
 For Meina deployment, abuse controls, billing alerts, WAF rules, and the emergency-disable checklist, also follow [`cloud-security-operations.md`](cloud-security-operations.md).
 
-Run these checks after a Meina change and after restoring a database. For schema or storage changes, first follow the D1 backup procedure in [`cloud-security-operations.md`](cloud-security-operations.md).
+Run these checks after a Meina (Managed Execution, Issues & Next Actions) change and after restoring a database. For schema or storage changes, first follow the D1 backup procedure in [`cloud-security-operations.md`](cloud-security-operations.md).
 
 ## Repository checks
 

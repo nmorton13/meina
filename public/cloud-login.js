@@ -41,10 +41,10 @@ form?.addEventListener("submit", async (event) => {
     if (!response.ok) throw new Error("Sign-in request failed");
     form.replaceChildren();
     const sent = document.createElement("p");
-    sent.textContent = "If that address belongs to a Frank workspace, a sign-in link is on its way.";
+    sent.textContent = "If that address belongs to a Meina workspace, a sign-in link is on its way.";
     form.append(sent);
   } catch {
-    message.textContent = "Frank could not request a sign-in link. Try again shortly.";
+    message.textContent = "Meina could not request a sign-in link. Try again shortly.";
     message.hidden = false;
     button.disabled = false;
   }
