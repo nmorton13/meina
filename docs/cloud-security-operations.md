@@ -36,7 +36,7 @@ The hosted deployment at `meina.frankagent.dev` has a single owner. Cloudflare A
 | Access application | Destinations | Policy |
 | --- | --- | --- |
 | `frank` | `meina.frankagent.dev` (whole host) | **Allow** → Emails → the owner's email |
-| `frank agents (bypass)` | `meina.frankagent.dev/v1/workspaces`, `/a`, `/s`, `/skills`, `/assets`, `/health` | **Bypass** → Everyone |
+| `frank agents (bypass)` | `meina.frankagent.dev/v1/workspaces`, `/a`, `/s`, `/skills`, `/assets`, `/health`, and for the MCP server `/mcp`, `/token`, `/register`, `/.well-known` | **Bypass** → Everyone |
 
 What each path is for:
 
@@ -44,8 +44,9 @@ What each path is for:
 - `/a/*`: single-use agent setup links redeemed by a new agent.
 - `/s/*`: read-only share links, for viewers without an Access login. `/assets/*` serves the stylesheet those pages need.
 - `/skills/*` and `/health`: the hosted skill and helper, and the uptime check.
+- `/mcp`, `/token`, `/register`, `/.well-known/*`: the MCP server and its OAuth endpoints. `/mcp` accepts only OAuth access tokens; registering a client grants nothing until the owner approves it on `/authorize`.
 
-Everything else (`/`, `/agent-setup`, `/w/*`, `/claim`, `/verify`, `/login`, and the claim/login POSTs) is behind the `frank` application.
+Everything else (`/`, `/agent-setup`, `/w/*`, `/claim`, `/verify`, `/login`, `/authorize` (MCP app consent), and the claim/login POSTs) is behind the `frank` application. `/authorize` must stay there: it is where the owner approves an app.
 
 ### Setup
 
@@ -200,7 +201,8 @@ Rotate any time with `npx wrangler secret put BOOTSTRAP_TOKEN`; secrets take eff
 ## Deployment sequence
 
 1. Export remote D1 and record a Time Travel bookmark using the procedure above.
-2. Apply migrations through `0008_share_token_prefix.sql` in numeric order.
+2. Apply migrations through `0011_oauth_credentials.sql` in numeric order.
+   For the MCP server, also create the `OAUTH_KV` namespace (`wrangler kv namespace create OAUTH_KV`), put its id in `wrangler.jsonc`, and add `/mcp`, `/token`, `/register` and `/.well-known` to the bypass application before deploying.
 3. Verify `BOOTSTRAP_TOKEN` remains a Cloudflare secret, not a Wrangler plaintext variable, and is at least 128 bits.
    On an Access-gated deployment, also verify `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`, and `ACCESS_ALLOWED_EMAILS` are set as secrets before deploying with `ACCESS_REQUIRED="true"` (see *Cloudflare Access* above).
 4. Run `npm run typecheck`, `npm test`, `npm audit --omit=dev`, and `npm run cf:check`.

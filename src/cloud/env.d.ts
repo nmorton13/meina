@@ -7,8 +7,15 @@
 // plain var in wrangler.jsonc) plus three secrets: ACCESS_TEAM_DOMAIN, ACCESS_AUD and
 // ACCESS_ALLOWED_EMAILS. The secrets are optional here; with ACCESS_REQUIRED
 // set to "true" and any of them missing, the gate fails closed (503).
+//
+// OAUTH_KV holds MCP OAuth clients, grants and tokens; OAUTH_PROVIDER is
+// injected at request time by @cloudflare/workers-oauth-provider.
+import type { OAuthHelpers } from "@cloudflare/workers-oauth-provider";
+
 declare global {
   interface __BaseEnv_Env {
+    OAUTH_KV: KVNamespace;
+    OAUTH_PROVIDER: OAuthHelpers;
     BOOTSTRAP_TOKEN: string;
     ACCESS_TEAM_DOMAIN?: string;
     ACCESS_AUD?: string;

@@ -255,6 +255,66 @@ describe("Cloudflare Access gate (ACCESS_REQUIRED=true)", () => {
   });
 });
 
+describe("MCP app consent with Access required", () => {
+  async function consentPage(headers: Record<string, string>): Promise<Response> {
+    const reg = await call("https://frank.test/register", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ client_name: "Claude Code", redirect_uris: ["https://client.example/cb"], token_endpoint_auth_method: "none" }),
+    });
+    expect(reg.status).toBe(201);
+    const { client_id } = (await reg.json()) as { client_id: string };
+    const query = new URLSearchParams({
+      response_type: "code",
+      client_id,
+      redirect_uri: "https://client.example/cb",
+      state: "s",
+      code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+      code_challenge_method: "S256",
+    });
+    return call(`https://frank.test/authorize?${query}`, { headers });
+  }
+
+  it("identifies the approver by the Access email, not a session cookie", async () => {
+    // A workspace claimed by the owner's own email (as in production).
+    const boot = await call("https://frank.test/v1/workspaces", {
+      method: "POST",
+      headers: { "content-type": "application/json", "bootstrap-token": BOOTSTRAP_TOKEN, "idempotency-key": `mcp-${crypto.randomUUID()}` },
+      body: JSON.stringify({ agentLabel: "mcp agent", pageTitle: "Owner log" }),
+    });
+    const { workspace, claim } = (await boot.json()) as { workspace: { id: string }; claim: { token: string } };
+    let delivered: TransactionalEmail | undefined;
+    await requestClaimVerification(env, claim.token, OWNER, "https://frank.test", async (m) => {
+      delivered = m;
+    });
+    const token = delivered!.text.match(/verify#token=([^\s]+)/)![1]!;
+    const session = await call("https://frank.test/v1/claim-sessions", {
+      method: "POST",
+      headers: { "content-type": "application/json", "cf-access-jwt-assertion": await sign({ email: OWNER }) },
+      body: JSON.stringify({ verificationToken: decodeURIComponent(token) }),
+    });
+    expect(session.status).toBe(200);
+    const cookie = session.headers.get("set-cookie")!.split(";", 1)[0]!;
+
+    const owner = await consentPage({ "cf-access-jwt-assertion": await sign({ email: OWNER }) });
+    expect(owner.status).toBe(200);
+    expect(await owner.text()).toContain(workspace.id);
+
+    // Allowed by Access but no Meina user with that email.
+    expect((await consentPage({ "cf-access-jwt-assertion": await sign({ email: "second@example.com" }) })).status).toBe(403);
+    // A Meina session cookie alone does not count when Access is required.
+    expect((await consentPage({ cookie })).status).toBe(403);
+  });
+
+  it("leaves the OAuth endpoints and /mcp outside the owner gate", async () => {
+    const meta = await call("https://frank.test/.well-known/oauth-authorization-server");
+    expect(meta.status).toBe(200);
+    const mcp = await call("https://frank.test/mcp", { method: "POST", body: "{}" });
+    expect(mcp.status).toBe(401);
+    expect(mcp.headers.get("www-authenticate")).toContain("Bearer");
+  });
+});
+
 describe("hostname move (LEGACY_ORIGINS)", () => {
   const moved = { ...env, LEGACY_ORIGINS: "https://old.frank.test, https://older.frank.test/" } as unknown as Env;
 
