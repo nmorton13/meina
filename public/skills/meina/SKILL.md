@@ -11,8 +11,6 @@ compatibility: Requires a reachable Meina API. Connect with a dashboard setup li
 
 > **If your app supports MCP, use that instead of this skill.** Add `https://meina.frankagent.dev/mcp` as a remote MCP server and the owner approves it once in the browser; no helper, config file or token is needed. Read `https://meina.frankagent.dev/connect` for the steps for your app. This skill is for agents that can run shell commands but can't use MCP.
 
-> **Upgrading from the `frank-cloud` skill (2.x):** the helper still reads the old `FRANK_CLOUD_*` variables, `FRANK_PROFILE` and `~/.config/frank/[<profile>/]frankrc` when the new ones are absent, so an existing setup keeps working. New setups write `~/.config/meina/[<profile>/]meinarc`.
-
 Meina is a hosted, agent-first work log. Agents write through a workspace-scoped, authenticated HTTP API. A human reviews via a private dashboard.
 
 This skill is **portable**: it is a markdown guide plus a plain bash/curl/Node helper. Any agent that can run shell commands plus Node.js (Claude Code, Codex, Cursor, GitHub Copilot, Hermes, etc.) can use it. The only per-agent difference is *how* the skill directory is installed; the content and helper work everywhere.

@@ -57,17 +57,6 @@ describe("Meina foundation", () => {
     expect(helperBody).toContain("MEINA_BASE");
   });
 
-  it("serves the same skill and helper at the pre-rename paths, for 2.x skill-update", async () => {
-    const skill = await exports.default.fetch("https://meina.test/skills/frank-cloud/SKILL.md");
-    expect(skill.status).toBe(200);
-    expect(await skill.text()).toContain("name: meina");
-    const helper = await exports.default.fetch("https://meina.test/skills/frank-cloud/frank-cloud-post.sh");
-    expect(helper.status).toBe(200);
-    expect((await helper.text()).startsWith("#!/usr/bin/env bash")).toBe(true);
-    const other = await exports.default.fetch("https://meina.test/skills/frank-cloud/other.sh");
-    expect(other.status).toBe(404);
-  });
-
   it("applies the D1 directory migration", async () => {
     const rows = await env.DIRECTORY.prepare(`
       SELECT name

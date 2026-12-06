@@ -361,30 +361,6 @@ async function main() {
     // 6. remote-check succeeds.
     assert.match(runHelper(["remote-check"]), /check passed/, "remote-check");
 
-    // 6b. Installs from before the rename keep working: FRANK_CLOUD_* variables,
-    // and a ~/.config/frank/<profile>/frankrc picked by FRANK_PROFILE.
-    const legacyHome = fs.mkdtempSync(path.join(os.tmpdir(), "meina-legacy-"));
-    try {
-      const legacyRun = (env) =>
-        execFileSync(HELPER, ["remote-check"], { encoding: "utf8", env: { PATH: process.env.PATH, HOME: legacyHome, ...env } });
-      assert.match(
-        legacyRun({ FRANK_CLOUD_BASE: BASE, FRANK_CLOUD_WS: ws, FRANK_CLOUD_TOKEN: agentToken }),
-        /check passed/,
-        "legacy FRANK_CLOUD_* variables",
-      );
-      const rcDir = path.join(legacyHome, ".config", "frank", "codex");
-      fs.mkdirSync(rcDir, { recursive: true });
-      fs.writeFileSync(
-        path.join(rcDir, "frankrc"),
-        `export FRANK_CLOUD_BASE=${BASE}\nexport FRANK_CLOUD_WS=${ws}\nexport FRANK_CLOUD_TOKEN=${agentToken}\n`,
-        { mode: 0o600 },
-      );
-      assert.match(legacyRun({ FRANK_PROFILE: "codex" }), /check passed/, "legacy frankrc profile");
-      assert.match(legacyRun({ MEINA_PROFILE: "codex" }), /check passed/, "new profile name reads a legacy frankrc");
-    } finally {
-      fs.rmSync(legacyHome, { recursive: true, force: true });
-    }
-
     // 7. self-test writes + verifies a marked synthetic entry.
     assert.match(runHelper(["self-test"]), /self-test passed/, "self-test marker round-trip");
 

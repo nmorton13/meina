@@ -18,26 +18,12 @@ set -euo pipefail
 # helper reads ~/.config/meina/<MEINA_PROFILE>/meinarc so each agent keeps its
 # own credential without clobbering another's. When unset, it reads the shared
 # ~/.config/meina/meinarc.
-#
-# Installs made before the rename used FRANK_PROFILE, FRANK_CLOUD_* variables
-# and ~/.config/frank/[<profile>/]frankrc. Those are still read when the new
-# ones are absent, so existing agents keep working without changes.
-MEINA_PROFILE="${MEINA_PROFILE:-${FRANK_PROFILE:-}}"
-_CONFIG_HOME="${XDG_CONFIG_HOME:-${HOME:-}/.config}"
-_MEINA_DIR="${_CONFIG_HOME}/meina"
+_MEINA_DIR="${XDG_CONFIG_HOME:-${HOME:-}/.config}/meina"
 _MEINA_RC="${_MEINA_DIR}/${MEINA_PROFILE:+${MEINA_PROFILE}/}meinarc"
-_LEGACY_RC="${_CONFIG_HOME}/frank/${MEINA_PROFILE:+${MEINA_PROFILE}/}frankrc"
 if [[ -f "$_MEINA_RC" ]]; then
   # shellcheck disable=SC1090
   . "$_MEINA_RC"
-elif [[ -f "$_LEGACY_RC" ]]; then
-  # shellcheck disable=SC1090
-  . "$_LEGACY_RC"
 fi
-MEINA_BASE="${MEINA_BASE:-${FRANK_CLOUD_BASE:-}}"
-MEINA_WS="${MEINA_WS:-${FRANK_CLOUD_WS:-}}"
-MEINA_TOKEN="${MEINA_TOKEN:-${FRANK_CLOUD_TOKEN:-}}"
-MEINA_IDEM_KEY="${MEINA_IDEM_KEY:-${FRANK_IDEM_KEY:-}}"
 
 usage() {
   cat >&2 <<'USAGE'
@@ -168,8 +154,8 @@ if [[ "$TYPE" == "redeem" ]]; then
     exit 1
   fi
   # These values end up in a sourced shell file and a directory name, so accept
-  # only the shapes Meina issues (tokens issued before the rename start frank_agent_).
-  if [[ ! "$WS" =~ ^wsp_[A-Za-z0-9-]+$ || ! "$TOKEN" =~ ^(meina|frank)_agent_[A-Za-z0-9_-]+$ ]] ||
+  # only the shapes Meina issues.
+  if [[ ! "$WS" =~ ^wsp_[A-Za-z0-9-]+$ || ! "$TOKEN" =~ ^meina_agent_[A-Za-z0-9_-]+$ ]] ||
      [[ -n "$LABEL" && ! "$LABEL" =~ ^[a-z0-9_-]+$ ]]; then
     echo "Redeem failed: setup link returned an unexpected credential format" >&2
     exit 1

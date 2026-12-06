@@ -268,22 +268,16 @@ async function handle(
   }
 
   // Host the portable agent skill and its helper so an agent can fetch them
-  // directly instead of requiring a manual copy from the repository. The
-  // pre-rename paths (/skills/frank-cloud/...) serve the same files so 2.x
-  // installs can still check for and run skill-update (curl there does not
-  // follow redirects).
-  const skillAsset =
-    pathMatch(url.pathname, /^\/skills\/meina\/(SKILL\.md|meina\.sh)$/) ??
-    pathMatch(url.pathname, /^\/skills\/frank-cloud\/(SKILL\.md|frank-cloud-post\.sh)$/);
+  // directly instead of requiring a manual copy from the repository.
+  const skillAsset = pathMatch(url.pathname, /^\/skills\/meina\/(SKILL\.md|meina\.sh)$/);
   if (request.method === "GET" && skillAsset) {
-    const file = skillAsset[1] === "SKILL.md" ? "SKILL.md" : "meina.sh";
-    const asset = await env.ASSETS.fetch(new Request(new URL(`/skills/meina/${file}`, url)));
+    const asset = await env.ASSETS.fetch(new Request(new URL(`/skills/meina/${skillAsset[1]!}`, url)));
     return withSecurityHeaders(
       new Response(asset.body, {
         status: asset.status,
         headers: {
           "cache-control": "public, max-age=3600",
-          "content-type": file === "SKILL.md" ? "text/markdown" : "text/x-shellscript",
+          "content-type": skillAsset[1] === "SKILL.md" ? "text/markdown" : "text/x-shellscript",
         },
       }),
     );
