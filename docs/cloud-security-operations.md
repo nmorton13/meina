@@ -36,14 +36,14 @@ The hosted deployment at `meina.frankagent.dev` has a single owner. Cloudflare A
 | Access application | Destinations | Policy |
 | --- | --- | --- |
 | `meina` | `meina.frankagent.dev` (whole host) | **Allow** → Emails → the owner's email |
-| `meina agents (bypass)` | `meina.frankagent.dev/v1/workspaces`, `/a`, `/s`, `/skills`, `/assets`, `/health`, and for the MCP server `/mcp`, `/token`, `/register`, `/.well-known`, `/connect` | **Bypass** → Everyone |
+| `meina agents (bypass)` | `meina.frankagent.dev/v1/workspaces`, `/a`, `/s`, `/assets`, `/health`, and for the MCP server `/mcp`, `/token`, `/register`, `/.well-known`, `/connect` | **Bypass** → Everyone |
 
 What each path is for:
 
 - `/v1/workspaces/*`: the agent API (bearer token) and the dashboard's JSON calls (Meina session cookie plus the Access cookie, checked by the Worker). This prefix also matches `POST /v1/workspaces` (sign-up), which Access cannot separate by method, so public sign-up is turned off in the Worker with `BOOTSTRAP_PUBLIC_QUOTA_PER_HOUR="0"`. Operator bootstrap with `Bootstrap-Token` still works.
 - `/a/*`: single-use agent setup links redeemed by a new agent.
 - `/s/*`: read-only share links, for viewers without an Access login. `/assets/*` serves the stylesheet those pages need.
-- `/skills/*` and `/health`: the hosted skill and helper, and the uptime check.
+- `/health`: the uptime check.
 - `/mcp`, `/token`, `/register`, `/.well-known/*`, `/connect`: the MCP server, its OAuth endpoints, and the markdown setup guide agents read. `/mcp` accepts only OAuth access tokens; registering a client grants nothing until the owner approves it on `/authorize`.
 
 Everything else (`/`, `/agent-setup`, `/w/*`, `/claim`, `/verify`, `/login`, `/authorize` (MCP app consent), and the claim/login POSTs) is behind the `meina` application. `/authorize` must stay there: it is where the owner approves an app.
@@ -52,7 +52,7 @@ Everything else (`/`, `/agent-setup`, `/w/*`, `/claim`, `/verify`, `/login`, `/a
 
 1. Zero Trust → Access → Applications → **Add** → **Self-hosted**: name `meina agents (bypass)`, add the destinations above, policy **Bypass** → Everyone. Create this one first so agents never see an Access login.
 2. Add a second self-hosted application named `meina` for `meina.frankagent.dev` with no path, policy **Allow** → Emails → the owner's email. Set the session duration to match how often you want to re-enter an Access code (for example 1 week). Copy its **Application Audience (AUD) tag**.
-3. Check that agents still work (`meina.sh remote-check`, or an MCP app's `get_status`) and that opening the dashboard asks for Access.
+3. Check that agents still work (an MCP app's `get_status`) and that opening the dashboard asks for Access.
 4. Set the Worker secrets: `ACCESS_TEAM_DOMAIN` (`https://<team>.cloudflareaccess.com`), `ACCESS_AUD` (the `meina` app's AUD tag), and `ACCESS_ALLOWED_EMAILS` (the owner's email; comma-separated if more than one).
 5. Deploy the Worker with `ACCESS_REQUIRED="true"` and `BOOTSTRAP_PUBLIC_QUOTA_PER_HOUR="0"`.
 6. Smoke-test: the dashboard loads after Access and Meina sign-in; an agent can write and read; a share link opens in a private window without Access; `curl` to `/v1/login-links` without Access returns `403`.
@@ -66,7 +66,7 @@ If the owner sees *"Sign in through Cloudflare Access"* in the dashboard, the Ac
 `APP_ORIGIN` is `https://meina.frankagent.dev`, and `LEGACY_ORIGINS` lists `https://frankagent.dev`. While both hostnames route to the Worker:
 
 - On the old hostname, `GET` on `/`, `/w/{id}`, `/claim`, `/verify`, `/login`, and `/agent-setup` returns a `308` redirect to the same path on `meina.frankagent.dev`. Browsers keep the `#token=` fragment, so claim and login links still work.
-- Agent API calls, setup links, share links, the skill, and `/health` keep answering on the old hostname, so agents whose base URL still says `https://frankagent.dev` keep working until their config is updated.
+- Agent API calls, the MCP server, setup links, share links, and `/health` keep answering on the old hostname, so agents whose base URL still says `https://frankagent.dev` keep working until their config is updated.
 - The old hostname needs **no** Access applications. Every owner route there either redirects or, for the claim/login POSTs and dashboard JSON, is refused with `403` by the Worker's Access check, because no Access JWT reaches it.
 - New setup, share, and claim links use `meina.frankagent.dev`. Share links issued before the move keep working while the old hostname routes to the Worker.
 
@@ -75,7 +75,7 @@ Order:
 1. Both hostnames are listed as Custom Domains in `wrangler.jsonc` `routes`, so `wrangler deploy` attaches `meina.frankagent.dev` (DNS record and certificate included) and keeps `frankagent.dev`. Check the deploy output lists both. If the bare domain is attached as a zone route rather than a Custom Domain, change it in the dashboard first, or the deploy may fail on the existing DNS record.
 2. Create the Access applications above on `meina.frankagent.dev`, then set the Access secrets.
 3. Deploy. Sign in once at `https://meina.frankagent.dev/w/{workspaceId}` (browser sessions are per hostname) and update bookmarks.
-4. In each script agent's `meinarc`, change `MEINA_BASE` to `https://meina.frankagent.dev`, then run `meina.sh skill-update` and `meina.sh remote-check`. MCP apps should be connected to `https://meina.frankagent.dev/mcp` directly.
+4. Connect agents to `https://meina.frankagent.dev/mcp` (see `/connect`).
 5. When no agent uses the old hostname (the dashboard's **Agents** drawer shows last use), detach it from the Worker or point it at a landing page, and remove it from `LEGACY_ORIGINS`.
 
 ## Application limits

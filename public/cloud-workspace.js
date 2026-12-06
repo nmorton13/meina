@@ -451,13 +451,13 @@ function renderAgentsDrawer({ createdUrl = null, credentials = [], error = null 
     ? `<div class="share-actions">
         <button type="button" class="share-copy" data-copy-agent-setup>Copy setup link</button>
       </div>
-      <p class="share-note">Paste this link into the new agent (for example: <em>Read @url:&lt;link&gt;</em>). The link is single-use and expires in 60 minutes; the agent redeems it to receive its write credential. Copy it now — it is shown only once.</p>`
+      <p class="share-note">Opening this link once returns the token as JSON for your script. It is single-use and expires in 60 minutes. Copy it now — it is shown only once.</p>`
     : "";
   const list = credentials.length
     ? `<ul class="share-list">${credentials
         .map((c) => {
           const isApp = c.kind === "oauth";
-          const kind = isApp ? `MCP app${c.clientName ? ` · ${esc(c.clientName)}` : ""}` : `setup link · ${esc(c.prefix)}`;
+          const kind = isApp ? `MCP app${c.clientName ? ` · ${esc(c.clientName)}` : ""}` : `API token · ${esc(c.prefix)}`;
           return `<li class="share-item" data-agent-kind="${isApp ? "oauth" : "token"}">
             <div class="share-item-meta">
               <span class="share-item-prefix">${esc(c.label)}${c.status === "revoked" ? " (revoked)" : ""}</span>
@@ -474,7 +474,7 @@ function renderAgentsDrawer({ createdUrl = null, credentials = [], error = null 
       <div>
         <div class="kicker">agents</div>
         <h2>Connect an agent</h2>
-        <p class="sub">Apps with MCP (Claude Code, claude.ai, ChatGPT, Codex, Cursor) connect with one URL. Other agents use a one-time setup link.</p>
+        <p class="sub">Apps with MCP (Claude Code, claude.ai, ChatGPT, Codex, Cursor) connect with one URL. Scripts use an API token.</p>
       </div>
       <button class="close-drawer" type="button" aria-label="Close">×</button>
     </div>
@@ -485,9 +485,9 @@ function renderAgentsDrawer({ createdUrl = null, credentials = [], error = null 
         <button type="button" class="share-copy" data-copy-mcp-url>Copy URL</button>
       </div>
       <p class="share-note">Add this URL as a remote MCP server in the app, then approve it in the browser. To have an agent set itself up, tell it: <em>Read ${esc(window.location.origin)}/connect and follow it.</em></p>
-      <h3>Other agents</h3>
+      <h3>API tokens (scripts)</h3>
       <form id="agent-create-form" class="share-actions">
-        <input id="agent-label" name="label" type="text" placeholder="agent label (e.g. hermes)" maxlength="120" required aria-label="Agent label">
+        <input id="agent-label" name="label" type="text" placeholder="token label (e.g. backup-script)" maxlength="120" required aria-label="Agent label">
         <button type="submit" class="share-create" data-create-agent>Add agent</button>
       </form>
       ${created}

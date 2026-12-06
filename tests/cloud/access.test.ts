@@ -184,7 +184,7 @@ describe("Cloudflare Access gate (ACCESS_REQUIRED=true)", () => {
     expect(after?.count).toBe(before?.count);
   });
 
-  it("leaves agent bearer routes, share links, the skill, and /health untouched", async () => {
+  it("leaves agent bearer routes, share links, and /health untouched", async () => {
     const ws = await claimedWorkspace("agents");
     const write = await call(`https://meina.test/v1/workspaces/${ws.id}/entries`, {
       method: "POST",
@@ -328,10 +328,9 @@ describe("hostname move (LEGACY_ORIGINS)", () => {
     expect(second.headers.get("location")).toBe("https://meina.test/login");
   });
 
-  it("keeps agent, share, setup, skill and health routes answering on the old hostname", async () => {
+  it("keeps agent, share, setup and health routes answering on the old hostname", async () => {
     for (const path of [
       "/health",
-      "/skills/meina/SKILL.md",
       "/v1/workspaces/wsp_example/open",
       "/s/meina_share_example",
       "/a/meina_setup_example",

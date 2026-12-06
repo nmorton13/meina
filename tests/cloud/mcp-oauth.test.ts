@@ -351,6 +351,8 @@ describe("MCP over OAuth", () => {
     const text = await response.text();
     expect(text).toContain(`claude mcp add --transport http --scope user meina ${ORIGIN}/mcp`);
     expect(text).toContain("get_guide");
+    expect(text).toContain("## 1. Remove the old setup");
+    expect(text).toContain("Do **not** touch **frank-memory**");
   });
 
   it("keeps the scheduled handler", async () => {

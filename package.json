@@ -7,8 +7,6 @@
     "src/cloud/",
     "migrations/",
     "public/",
-    "skills/meina/",
-    "scripts/",
     "docs/",
     "!docs/plans/",
     "wrangler.jsonc",
@@ -21,11 +19,9 @@
   ],
   "scripts": {
     "dev:cloud": "wrangler dev --local",
-    "test": "npm run test:cloud && npm run test:dom && npm run test:helper && npm run test:skill-sync",
+    "test": "npm run test:cloud && npm run test:dom",
     "test:cloud": "vitest run",
     "test:dom": "vitest run --config vitest.dom.config.mts",
-    "test:helper": "node tests/meina-helper.test.js",
-    "test:skill-sync": "node scripts/sync-skill.js check",
     "typecheck": "tsc --noEmit",
     "cf:types": "wrangler types",
     "cf:check": "wrangler deploy --dry-run --outdir .tmp/worker-build"

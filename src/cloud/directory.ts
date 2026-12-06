@@ -23,8 +23,7 @@ const SHARE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 // Agent-provisioning setup tokens are short-lived single-use capabilities: a
 // leaked link stops working after one redeem or once the TTL passes. The
 // provisioned write credential itself is long-lived and revocable. 60 minutes
-// gives an operator room to switch to another agent, install the skill, and
-// redeem, while keeping the leaked-link window bounded. Single-use consumption
+// gives an operator room to switch to the script and redeem, while keeping the leaked-link window bounded. Single-use consumption
 // (not the TTL) is the primary control.
 const AGENT_SETUP_TTL_MS = 60 * 60 * 1000;
 const DEFAULT_LOGIN_CLIENT_CEILING = 20;

@@ -281,7 +281,7 @@ describe("agents drawer (multi-agent provisioning)", () => {
     expect(app.textContent).toContain("last used");
     expect(app.querySelector("[data-revoke-agent]").textContent).toBe("Disconnect");
     const token = drawer.querySelector('[data-agent-kind="token"]');
-    expect(token.textContent).toContain("setup link · meina_agent_abc");
+    expect(token.textContent).toContain("API token · meina_agent_abc");
     expect(token.textContent).toContain("never used");
     expect(token.querySelector("[data-revoke-agent]").textContent).toBe("Revoke");
   });

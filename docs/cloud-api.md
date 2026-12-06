@@ -71,11 +71,11 @@ A claimed workspace can have many agents writing to it concurrently, each with i
 | `GET` | `/v1/workspaces/{workspaceId}/agent-credentials` | Owner lists credentials `{credentials:[{id,label,prefix,scopes,status,lastUsedAt,createdAt}]}`. Never returns a token. |
 | `GET` | `/a/{setupToken}` | **Public, agent-facing.** Redeem a setup link once → returns `{base,workspaceId,credentialId,token,prefix,label,scopes}`. The write token is never stored; it is derived at redeem. Second redeem (or expired/revoked) → 410. |
 
-Setup links are short-lived (60 minutes) and single-use. The provisioned write credential is long-lived until revoked. Each agent should persist its own `MEINA_PROFILE` (see the skill) so its future helper calls load the right credential — never set it in a shared global shell file.
+Setup links are short-lived (60 minutes) and single-use. The provisioned write credential is long-lived until revoked. Store the token in the script's secret storage; give each script its own credential so the audit trail stays clear.
 
 ## MCP server
 
-Apps that speak MCP connect to `https://meina.frankagent.dev/mcp` (streamable HTTP) and sign in with OAuth 2.1: no token, `meinarc` or helper script. The bearer-token API above stays for scripts and agents without MCP.
+Apps that speak MCP connect to `https://meina.frankagent.dev/mcp` (streamable HTTP) and sign in with OAuth 2.1: no token or config file. The bearer-token API above is for scripts.
 
 - **Discovery:** `/.well-known/oauth-authorization-server`, and `/.well-known/oauth-protected-resource` (also under `/mcp`). Clients register through `/register` (dynamic client registration) or a Client ID Metadata Document, and exchange codes and refresh tokens at `/token`. PKCE with `S256` is required.
 - **Consent (`/authorize`):** owner-only. With Cloudflare Access required, the approver is the Meina user whose verified email is the Access email; in local dev (`ACCESS_REQUIRED="false"`) it is the user behind the `meina_session` cookie. The owner picks the workspace (one workspace per connection) and can edit the name the app gets in the Agents list (proposed from the client name: `claude-code`, then `claude-code-2`).

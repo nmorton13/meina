@@ -26,7 +26,7 @@ describe("Meina foundation", () => {
     expect(response.status).toBe(200);
     const html = await response.text();
     expect(html).toContain("A work log for you and your agents");
-    expect(html).toContain("Add agent");
+    expect(html).toContain("https://meina.test/connect");
     expect(html).toContain("Managed Execution, Issues &amp; Next Actions");
     expect(html).not.toContain("public API");
     expect(html).toContain("/login");
@@ -37,24 +37,13 @@ describe("Meina foundation", () => {
     expect(response.status).toBe(200);
     const html = await response.text();
     expect(html).toContain("Connect an agent to Meina");
-    expect(html).toContain("/skills/meina/SKILL.md");
-    expect(html).toContain("MEINA_TOKEN");
+    expect(html).toContain("https://meina.test/mcp");
+    expect(html).toContain("Authorization: Bearer");
   });
 
-  it("hosts the portable skill and helper for direct download", async () => {
+  it("no longer hosts the agent skill", async () => {
     const skill = await exports.default.fetch("https://meina.test/skills/meina/SKILL.md");
-    expect(skill.status).toBe(200);
-    expect(skill.headers.get("content-type")).toContain("markdown");
-    const skillBody = await skill.text();
-    expect(skillBody).toContain("Meina Work Log Skill");
-
-    const helper = await exports.default.fetch(
-      "https://meina.test/skills/meina/meina.sh",
-    );
-    expect(helper.status).toBe(200);
-    const helperBody = await helper.text();
-    expect(helperBody).toContain("meina.sh");
-    expect(helperBody).toContain("MEINA_BASE");
+    expect(skill.status).toBe(404);
   });
 
   it("applies the D1 directory migration", async () => {

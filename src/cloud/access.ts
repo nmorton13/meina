@@ -10,7 +10,7 @@
 // The Worker verifies the JWT itself (signature, issuer, audience, expiry,
 // allowed email), so a request that reaches the Worker without passing through
 // Access is still refused. Agent routes (bearer tokens), share links, setup
-// links, the hosted skill, and /health never call this gate.
+// links, the MCP server, and /health never call this gate.
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { HttpError, parseCookies } from "./http";
 

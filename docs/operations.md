@@ -10,7 +10,7 @@ From the repository:
 
 ```bash
 npm install
-npm test                # Cloud, DOM, helper, and skill-sync suites
+npm test                # Worker and DOM test suites
 npm run typecheck
 npm run cf:check        # Wrangler dry-run build
 npm audit --omit=dev
@@ -26,25 +26,25 @@ For local iteration, run the Worker against a local D1 with `wrangler dev --loca
 npm run dev:cloud
 ```
 
-The `test:helper` suite (`node tests/meina-helper.test.js`) already boots a local `wrangler dev` instance and exercises the `meina.sh` helper end-to-end, so local Worker behavior is covered by `npm test`.
+The Worker test suite runs inside `workerd` with local D1, Durable Objects and KV, so `npm test` covers the Worker's routes, OAuth and MCP flows without `wrangler dev`.
 
 ## Running-service checks
 
 Set the base URL for the Meina deployment being checked:
 
 ```bash
-export FRANK_CLOUD_BASE="https://meina.frankagent.dev"
+export MEINA_BASE="https://meina.frankagent.dev"
 ```
 
-Check the health endpoint and the hosted skill:
+Check the health endpoint, the OAuth discovery document, and that `/mcp` asks for a token:
 
 ```bash
 curl -fsS "$MEINA_BASE/health"
-curl -fsS "$MEINA_BASE/skills/meina/SKILL.md"
-curl -fsS "$MEINA_BASE/skills/meina/meina.sh"
+curl -fsS "$MEINA_BASE/.well-known/oauth-authorization-server"
+curl -s -o /dev/null -w '%{http_code}\n' -X POST "$MEINA_BASE/mcp"   # 401
 ```
 
-Open the dashboard in a browser and verify a workspace can be claimed, that claim/login email verification works, and that a todo/blocker created by an agent can be closed from the dashboard.
+Open the dashboard in a browser and verify a workspace can be claimed, that claim/login email verification works, and that a todo/blocker created by an agent can be closed from the dashboard. To check an MCP app end to end, call `get_status` from a connected app.
 
 ## Before publishing
 
