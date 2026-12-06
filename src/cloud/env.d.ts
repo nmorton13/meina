@@ -20,6 +20,9 @@ declare global {
     ACCESS_TEAM_DOMAIN?: string;
     ACCESS_AUD?: string;
     ACCESS_ALLOWED_EMAILS?: string;
+    // Optional comma-separated old origins whose owner pages redirect to
+    // APP_ORIGIN after a hostname change (src/cloud/index.ts). Unset = off.
+    LEGACY_ORIGINS?: string;
   }
 }
 
