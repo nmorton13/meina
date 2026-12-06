@@ -447,10 +447,14 @@ describe("Frank Cloud private dashboard", () => {
     expect(data.entries).toHaveLength(1);
   });
 
-  it("rejects dashboard access without a human session", async () => {
+  it("sends dashboard visits without a human session to sign in", async () => {
     const workspace = await bootstrap("NoAuth");
-    const response = await exports.default.fetch(`https://frank.test/w/${workspace.workspace.id}`);
-    expect(response.status).toBe(401);
+    const response = await exports.default.fetch(`https://frank.test/w/${workspace.workspace.id}`, {
+      redirect: "manual",
+    });
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe("/login");
+    expect(await response.text()).toBe("");
   });
 
   it("does not list archived projects under Active projects", async () => {

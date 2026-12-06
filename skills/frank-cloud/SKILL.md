@@ -1,8 +1,8 @@
 ---
 name: frank-cloud
 description: Log work notes, todos, blockers, status to Frank Cloud. Use when the user asks to log work to Frank, update status, mark a todo, or set up Frank. Requires bash + curl + Node.js (Claude Code, Codex, Cursor, Copilot, Hermes).
-version: 2.3.4
-compatibility: Requires a reachable Frank Cloud API. Bootstrap is public (no token needed). After setup, FRANK_CLOUD_BASE, FRANK_CLOUD_WS, and FRANK_CLOUD_TOKEN are required (or auto-loaded from ~/.config/frank/frankrc). Needs bash, curl, and Node.js (used for URL/JSON encoding).
+version: 2.4.0
+compatibility: Requires a reachable Frank Cloud API. Connect with a dashboard setup link (public bootstrap is off on meina.frankagent.dev). After setup, FRANK_CLOUD_BASE, FRANK_CLOUD_WS, and FRANK_CLOUD_TOKEN are required (or auto-loaded from ~/.config/frank/frankrc). Needs bash, curl, and Node.js (used for URL/JSON encoding).
 ---
 
 # Frank Cloud Work Log Skill
@@ -21,9 +21,11 @@ bash --version >/dev/null && curl --version >/dev/null && node --version >/dev/n
 
 ## Quick start: one-time setup
 
-Tell the human:
+**If the human gave you a setup link** (`<base>/a/frank_setup_...`), skip bootstrap: redeem it with `frank-cloud-post.sh redeem "<setup-url>"` and follow [Connecting additional agents](#connecting-additional-agents-multi-agent-team). This is the only way to connect to `https://meina.frankagent.dev`, which is a single-owner deployment: public sign-up is turned off there and the dashboard sits behind Cloudflare Access. If the human has no setup link, ask them to create one from their dashboard (**Agents** → **Add agent**). Do not try to bootstrap a new workspace on `meina.frankagent.dev`.
 
-> Read `@url:https://frankagent.dev/skills/frank-cloud/SKILL.md` and set up Frank for me.
+The steps below apply only to a self-hosted Frank deployment that allows public bootstrap. Tell the human:
+
+> Read `@url:https://<your-deployment>/skills/frank-cloud/SKILL.md` and set up Frank for me.
 
 Then:
 
@@ -38,7 +40,7 @@ Then:
 Call the public bootstrap endpoint. No `Bootstrap-Token` header is needed for the public path. Generate one high-entropy idempotency key and retain it until the bootstrap succeeds:
 
 ```bash
-curl -sS -X POST "https://frankagent.dev/v1/workspaces" \
+curl -sS -X POST "https://meina.frankagent.dev/v1/workspaces" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: bootstrap-$(node -e 'process.stdout.write(crypto.randomUUID())')" \
   -d '{
@@ -58,7 +60,7 @@ The response returns structured workspace, agent credential, and claim data:
 {
   "workspace": { "id": "wsp_...", "state": "unclaimed" },
   "agentCredential": { "id": "cred_...", "token": "frank_agent_...", "prefix": "frank_agent_...", "scopes": ["read","write"] },
-  "claim": { "id": "clm_...", "token": "frank_claim_...", "expiresAt": "2026-...", "url": "https://frankagent.dev/claim#token=...", "email": "owner@example.com" }
+  "claim": { "id": "clm_...", "token": "frank_claim_...", "expiresAt": "2026-...", "url": "https://meina.frankagent.dev/claim#token=...", "email": "owner@example.com" }
 }
 ```
 
@@ -70,7 +72,7 @@ You can export the three variables per shell, or write them to the XDG config fi
 
 ```bash
 # Option A: export in the current shell
-export FRANK_CLOUD_BASE="https://frankagent.dev"   # your deployment origin
+export FRANK_CLOUD_BASE="https://meina.frankagent.dev"   # your deployment origin
 export FRANK_CLOUD_WS="wsp_..."                        # workspace id
 export FRANK_CLOUD_TOKEN="frank_agent_..."             # agent credential token
 
@@ -78,7 +80,7 @@ export FRANK_CLOUD_TOKEN="frank_agent_..."             # agent credential token
 mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/frank"
 umask 077
 cat > "${XDG_CONFIG_HOME:-$HOME/.config}/frank/frankrc" <<EOF
-export FRANK_CLOUD_BASE="https://frankagent.dev"
+export FRANK_CLOUD_BASE="https://meina.frankagent.dev"
 export FRANK_CLOUD_WS="wsp_..."
 export FRANK_CLOUD_TOKEN="frank_agent_..."
 EOF
@@ -152,7 +154,7 @@ frank-cloud-post.sh bootstrap "My Workspace" "America/Chicago" "my-agent" "owner
 
 # Redeem a dashboard 'Add agent' setup link (single-use, short-lived) into frankrc.
 # FRANK_CLOUD_BASE must be set, and the link must be on that same base.
-frank-cloud-post.sh redeem "https://frankagent.dev/a/frank_setup_..."
+frank-cloud-post.sh redeem "https://meina.frankagent.dev/a/frank_setup_..."
 
 # Connectivity
 frank-cloud-post.sh remote-check   # verify base URL + token without writing
@@ -266,7 +268,7 @@ Reusing the same key with the same payload returns the original entry (`replayed
 All routes under `/v1/workspaces/{workspaceId}` require `Authorization: Bearer <token>` except public status/health routes and the bootstrap endpoint.
 
 ```text
-POST /v1/workspaces            bootstrap (public; idempotency-key required)
+POST /v1/workspaces            bootstrap (public only where enabled, else Bootstrap-Token; idempotency-key required)
 POST /v1/workspaces/{ws}/entries                 create entry (idempotency-key required)
 GET  /v1/workspaces/{ws}/entries                 list entries (?type=&project=&status=&limit=)
 GET  /v1/workspaces/{ws}/open                    open loops (todos + blockers)
@@ -338,7 +340,7 @@ Open `/tmp/frank-dashboard.html` in a browser. This is a local, read-only snapsh
 
 ## Onboarding a new workspace
 
-Frank Cloud's public bootstrap endpoint lets any agent create a workspace without human login or an operator token. Ask the human for:
+On a deployment that allows it, Frank Cloud's public bootstrap endpoint lets any agent create a workspace without human login or an operator token. `https://meina.frankagent.dev` does not allow it: public bootstrap fails with `429`, so connect with a dashboard setup link instead. If bootstrap returns `429` or `503` anywhere, stop and ask the human for a setup link rather than retrying. Ask the human for:
 
 1. What should the workspace be called? (`displayName`, optional)
 2. What title should show on the dashboard? (`pageTitle`, optional)
@@ -402,18 +404,20 @@ Frank uses four URL types. Do not confuse them, and never pass a capability URL 
 
 Access model:
 
-- **Get your dashboard URL from your agent.** Once a workspace is claimed, just ask: *"What's my Frank dashboard URL?"* — the agent knows the workspace ID and returns `https://frankagent.dev/w/{workspaceId}`. The URL itself does not grant access; it only opens the dashboard when the browser already has an authenticated session.
+- **Get your dashboard URL from your agent.** Once a workspace is claimed, just ask: *"What's my Frank dashboard URL?"* — the agent knows the workspace ID and returns `https://meina.frankagent.dev/w/{workspaceId}`. The URL itself does not grant access; it only opens the dashboard when the browser already has an authenticated session.
 - Chrome, Safari, and separate browser profiles each keep their own session cookie. A user can stay signed in on several browsers by redeeming a separate login link in each.
 - Browser sessions currently last up to 30 days unless logged out, revoked, or expired.
 - Workspace IDs are **not** secrets or credentials. Human access requires an owner-bound session cookie; agent access requires a workspace-scoped bearer token.
 - Sharing an ordinary dashboard URL is not sharing access. Sharing an unused claim or login magic link is sharing temporary access authority.
+- On `meina.frankagent.dev` the dashboard, claim, and login pages are also behind **Cloudflare Access**, allowed only for the owner's email. The owner signs in to Access first, then Frank's own session applies. Agents are unaffected: the bearer-token API (`/v1/workspaces/...`), setup links (`/a/...`), share links (`/s/...`), the hosted skill, and `/health` bypass Access, so never send Access headers or cookies. If the owner sees *"Sign in through Cloudflare Access"*, they should reload the dashboard page.
+- Frank moved from `https://frankagent.dev` to `https://meina.frankagent.dev`. The old address still answers agent API calls for now, but if your `FRANK_CLOUD_BASE` is `https://frankagent.dev`, change it to `https://meina.frankagent.dev` in your `frankrc` and run `remote-check`. New setup links use the new address, and `redeem` only accepts a link on your configured base.
 
 ## Notes
 
 - The token is a capability credential. Keep it private; it grants read+write to its workspace.
 - The helper only talks to `https://` bases (and setup links). Plain `http://` is refused before any request, except for loopback (`localhost`, `127.0.0.1`, `[::1]`) when running a local Worker.
 - `redeem` only accepts a setup link on `FRANK_CLOUD_BASE` (`<base>/a/...` or a bare `/a/...` path), and only writes a response shaped like a real Frank credential to `frankrc`.
-- No `Bootstrap-Token` or account is required for the public bootstrap path.
+- No `Bootstrap-Token` or account is required for the public bootstrap path on deployments that enable it. `meina.frankagent.dev` does not.
 - Rate limits apply to bootstrap, public authentication requests, email delivery, agent credentials, workspace traffic, and writes. Workspace entry/project cardinality is also bounded.
 - Public signup has a lower live-workspace ceiling than the absolute ceiling so operator capacity remains available.
 - URL capabilities use fragments so browsers do not send them in HTTP request targets. Treat the full claim URL as secret until it is used.

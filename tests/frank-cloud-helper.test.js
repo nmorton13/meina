@@ -286,6 +286,10 @@ async function main() {
       "wrangler", "dev", "--local", "--port", "8789",
       "--persist-to", persistDir,
       "--var", "BOOTSTRAP_QUOTA_PER_HOUR:100",
+      // Exercise the public-bootstrap and claim flows that the owner-only
+      // production config (wrangler.jsonc) turns off.
+      "--var", "BOOTSTRAP_PUBLIC_QUOTA_PER_HOUR:100",
+      "--var", "ACCESS_REQUIRED:false",
       "--var", "BOOTSTRAP_TOTAL_CEILING:100",
       "--var", "BOOTSTRAP_CLIENT_CEILING:100",
       "--var", `BOOTSTRAP_TOKEN:${BOOTSTRAP_TOKEN}`,

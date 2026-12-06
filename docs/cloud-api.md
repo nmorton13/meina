@@ -4,7 +4,7 @@ Frank Cloud is a hosted service on Cloudflare Workers. Responses containing priv
 
 ## Bootstrap and capability handling
 
-`POST /v1/workspaces` is public when `BOOTSTRAP_TOKEN` is configured and no `Bootstrap-Token` header is supplied. It requires JSON plus a high-entropy `Idempotency-Key`. A valid `Bootstrap-Token` selects operator provisioning. The response contains a workspace ID, agent credential, and one-time claim capability. An optional `email` field emails the human a one-time claim/verification link (Workers Paid plan required) so they can claim the private dashboard without opening the claim URL; the `claim.url` is still returned as a fallback.
+`POST /v1/workspaces` is public when `BOOTSTRAP_TOKEN` is configured, `BOOTSTRAP_PUBLIC_QUOTA_PER_HOUR` is above `0`, and no `Bootstrap-Token` header is supplied. The hosted `meina.frankagent.dev` deployment sets the public quota to `0`, so only operator bootstrap works there. It requires JSON plus a high-entropy `Idempotency-Key`. A valid `Bootstrap-Token` selects operator provisioning. The response contains a workspace ID, agent credential, and one-time claim capability. An optional `email` field emails the human a one-time claim/verification link (Workers Paid plan required) so they can claim the private dashboard without opening the claim URL; the `claim.url` is still returned as a fallback.
 
 Claim and email magic-link URLs store their capability after `#token=`. URL fragments are not sent in HTTP request targets. The same-origin page script removes the fragment from browser history and exchanges it through JSON POST. Database row IDs are metadata only and cannot redeem a capability.
 
@@ -46,7 +46,7 @@ Summary generation uses a lean projection: `entries[].structuredJson` is `{}` in
 
 ## Human API
 
-The private dashboard and human API require the `frank_session` cookie. Ownership is checked against the requested workspace on every request.
+The private dashboard and human API require the `frank_session` cookie. Ownership is checked against the requested workspace on every request. When `ACCESS_REQUIRED` is `"true"`, they also require a valid Cloudflare Access identity for an allowed email (the `Cf-Access-Jwt-Assertion` header or the `CF_Authorization` cookie), and so do `POST /v1/claims`, `/v1/claim-sessions`, `/v1/login-links`, and `/v1/login-sessions`; without it they return `403`. Agent bearer routes, share links, and setup links never require Access. See [`cloud-security-operations.md`](cloud-security-operations.md#cloudflare-access-owner-only-deployment).
 
 | Method | Route | Purpose |
 | --- | --- | --- |

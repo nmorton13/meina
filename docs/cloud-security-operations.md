@@ -26,6 +26,57 @@ Key properties of access control:
 - **Workspace IDs are not secrets or authentication credentials.** They are opaque identifiers, not capabilities. Human access requires an owner-bound session cookie; agent access requires a workspace-scoped bearer token.
 - Sharing an ordinary dashboard URL is **not** equivalent to sharing access. Sharing an unused claim or login magic link **is** equivalent to sharing temporary access authority. Sharing a share link grants read-only access until it is revoked or expires.
 
+## Cloudflare Access (owner-only deployment)
+
+The hosted deployment at `meina.frankagent.dev` has a single owner. Cloudflare Access sits in front of everything a human uses, and agents keep using workspace-scoped bearer tokens with no Access involvement. Two controls work together:
+
+1. **Edge:** two Access applications on the same hostname. Access picks the most specific matching path, so the bypass application wins for agent paths.
+2. **Worker:** with `ACCESS_REQUIRED="true"` (set in `wrangler.jsonc`), `src/cloud/access.ts` verifies the Access JWT itself (signature, issuer, audience, expiry, allowed email) on every human-authenticated request: everything that calls `requireHuman`, plus `POST /v1/claims`, `/v1/claim-sessions`, `/v1/login-links`, and `/v1/login-sessions`, which are checked before rate limiting or email. It reads the `Cf-Access-Jwt-Assertion` header on protected paths and the `CF_Authorization` cookie on bypassed ones, so the dashboard's same-origin calls to `/v1/workspaces/*` are still tied to the Access identity. A Frank session cookie alone is not enough, and neither is an Access identity alone. If `ACCESS_REQUIRED` is `"true"` and a secret is missing, owner routes fail closed with `503`; agent routes keep working.
+
+| Access application | Destinations | Policy |
+| --- | --- | --- |
+| `frank` | `meina.frankagent.dev` (whole host) | **Allow** → Emails → the owner's email |
+| `frank agents (bypass)` | `meina.frankagent.dev/v1/workspaces`, `/a`, `/s`, `/skills`, `/assets`, `/health` | **Bypass** → Everyone |
+
+What each path is for:
+
+- `/v1/workspaces/*`: the agent API (bearer token) and the dashboard's JSON calls (Frank session cookie plus the Access cookie, checked by the Worker). This prefix also matches `POST /v1/workspaces` (sign-up), which Access cannot separate by method, so public sign-up is turned off in the Worker with `BOOTSTRAP_PUBLIC_QUOTA_PER_HOUR="0"`. Operator bootstrap with `Bootstrap-Token` still works.
+- `/a/*`: single-use agent setup links redeemed by a new agent.
+- `/s/*`: read-only share links, for viewers without an Access login. `/assets/*` serves the stylesheet those pages need.
+- `/skills/*` and `/health`: the hosted skill and helper, and the uptime check.
+
+Everything else (`/`, `/agent-setup`, `/w/*`, `/claim`, `/verify`, `/login`, and the claim/login POSTs) is behind the `frank` application.
+
+### Setup
+
+1. Zero Trust → Access → Applications → **Add** → **Self-hosted**: name `frank agents (bypass)`, add the destinations above, policy **Bypass** → Everyone. Create this one first so agents never see an Access login.
+2. Add a second self-hosted application named `frank` for `meina.frankagent.dev` with no path, policy **Allow** → Emails → the owner's email. Set the session duration to match how often you want to re-enter an Access code (for example 1 week). Copy its **Application Audience (AUD) tag**.
+3. Check that agents still work (`frank-cloud-post.sh remote-check`) and that opening the dashboard asks for Access.
+4. Set the Worker secrets: `ACCESS_TEAM_DOMAIN` (`https://<team>.cloudflareaccess.com`), `ACCESS_AUD` (the `frank` app's AUD tag), and `ACCESS_ALLOWED_EMAILS` (the owner's email; comma-separated if more than one).
+5. Deploy the Worker with `ACCESS_REQUIRED="true"` and `BOOTSTRAP_PUBLIC_QUOTA_PER_HOUR="0"`.
+6. Smoke-test: the dashboard loads after Access and Frank sign-in; an agent can write and read; a share link opens in a private window without Access; `curl` to `/v1/login-links` without Access returns `403`.
+
+**Rollback:** set `ACCESS_REQUIRED` to `"false"` and redeploy. This turns off only the Worker check; the Access applications can stay. Deleting the `frank` application while `ACCESS_REQUIRED` is `"true"` locks the owner out (every owner request returns `403`) but does not affect agents.
+
+If the owner sees *"Sign in through Cloudflare Access"* in the dashboard, the Access session has expired: reload the page to sign in again.
+
+### Moving the app from `frankagent.dev` to `meina.frankagent.dev`
+
+`APP_ORIGIN` is `https://meina.frankagent.dev`, and `LEGACY_ORIGINS` lists `https://frankagent.dev`. While both hostnames route to the Worker:
+
+- On the old hostname, `GET` on `/`, `/w/{id}`, `/claim`, `/verify`, `/login`, and `/agent-setup` returns a `308` redirect to the same path on `meina.frankagent.dev`. Browsers keep the `#token=` fragment, so claim and login links still work.
+- Agent API calls, setup links, share links, the skill, and `/health` keep answering on the old hostname, so agents whose `FRANK_CLOUD_BASE` still says `https://frankagent.dev` keep working until their `frankrc` is updated.
+- The old hostname needs **no** Access applications. Every owner route there either redirects or, for the claim/login POSTs and dashboard JSON, is refused with `403` by the Worker's Access check, because no Access JWT reaches it.
+- New setup, share, and claim links use `meina.frankagent.dev`. Share links issued before the move keep working while the old hostname routes to the Worker.
+
+Order:
+
+1. Both hostnames are listed as Custom Domains in `wrangler.jsonc` `routes`, so `wrangler deploy` attaches `meina.frankagent.dev` (DNS record and certificate included) and keeps `frankagent.dev`. Check the deploy output lists both. If the bare domain is attached as a zone route rather than a Custom Domain, change it in the dashboard first, or the deploy may fail on the existing DNS record.
+2. Create the Access applications above on `meina.frankagent.dev`, then set the Access secrets.
+3. Deploy. Sign in once at `https://meina.frankagent.dev/w/{workspaceId}` (browser sessions are per hostname) and update bookmarks.
+4. In each agent's `frankrc`, change `FRANK_CLOUD_BASE` to `https://meina.frankagent.dev`, run `frank-cloud-post.sh remote-check`, and run `frank-cloud-post.sh skill-update`.
+5. When no agent uses the old hostname (the dashboard's **Agents** drawer shows last use), detach it from the Worker or point it at a landing page, and remove it from `LEGACY_ORIGINS`.
+
 ## Application limits
 
 The defaults in `wrangler.jsonc` are conservative pilot limits and can be changed before deployment:
@@ -33,7 +84,7 @@ The defaults in `wrangler.jsonc` are conservative pilot limits and can be change
 | Variable | Default | Scope |
 | --- | ---: | --- |
 | `BOOTSTRAP_QUOTA_PER_HOUR` | 10 | absolute all-mode creation circuit/hour |
-| `BOOTSTRAP_PUBLIC_QUOTA_PER_HOUR` | 5 | public creation/hour; leaves operator headroom |
+| `BOOTSTRAP_PUBLIC_QUOTA_PER_HOUR` | 0 | public creation/hour (0 = public sign-up off, as on the owner-only hosted deployment); keep below `BOOTSTRAP_QUOTA_PER_HOUR` to leave operator headroom |
 | `BOOTSTRAP_CLIENT_CEILING` | 5 | public creation per client/hour |
 | `BOOTSTRAP_PUBLIC_TOTAL_CEILING` | 80 | retained public workspaces |
 | `BOOTSTRAP_TOTAL_CEILING` | 20 | all retained workspaces |
@@ -63,7 +114,7 @@ Application limits still execute Worker code and some D1 operations. They are no
 
 These are account/dashboard actions and are deliberately **not configured by this repository**:
 
-- [ ] Create edge rate-limiting/WAF rules for `POST /v1/workspaces`, `/v1/claims`, `/v1/login-links`, `/v1/claim-sessions`, and `/v1/login-sessions` before requests reach the Worker.
+- [ ] Create edge rate-limiting/WAF rules for `POST /v1/workspaces`, `/v1/claims`, `/v1/login-links`, `/v1/claim-sessions`, and `/v1/login-sessions` before requests reach the Worker. On an owner-only deployment, Cloudflare Access already blocks all of these except `POST /v1/workspaces`, which the Worker refuses while public sign-up is off.
 - [ ] Add a broader request-rate rule for `/v1/workspaces/*`, with stricter treatment for mutation methods.
 - [ ] Challenge suspicious public signup/authentication traffic with Turnstile or a managed challenge if public onboarding is enabled.
 - [ ] Restrict or disable the `workers.dev` route when the custom domain is authoritative.
@@ -151,6 +202,7 @@ Rotate any time with `npx wrangler secret put BOOTSTRAP_TOKEN`; secrets take eff
 1. Export remote D1 and record a Time Travel bookmark using the procedure above.
 2. Apply migrations through `0008_share_token_prefix.sql` in numeric order.
 3. Verify `BOOTSTRAP_TOKEN` remains a Cloudflare secret, not a Wrangler plaintext variable, and is at least 128 bits.
+   On an Access-gated deployment, also verify `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`, and `ACCESS_ALLOWED_EMAILS` are set as secrets before deploying with `ACCESS_REQUIRED="true"` (see *Cloudflare Access* above).
 4. Run `npm run typecheck`, `npm test`, `npm audit --omit=dev`, and `npm run cf:check`.
 5. Configure the manual edge and billing controls above.
 6. Deploy only after reviewing the configured limits for expected pilot traffic.
