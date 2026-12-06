@@ -1,4 +1,4 @@
-import { requireOwnerAccess } from "./access";
+import { accessEmail, accessRequired, requireOwnerAccess } from "./access";
 import { HttpError, parseCookies } from "./http";
 import {
   claimEmail,
@@ -986,26 +986,56 @@ function bearerToken(request: Request): string {
   return match[1];
 }
 
+/**
+ * Requests the MCP server builds for an OAuth-connected app, mapped to that
+ * app's credential id. The map lives in this Worker's memory only, so a request
+ * arriving from outside can never be in it, whatever headers it carries.
+ */
+const mcpRequests = new WeakMap<Request, string>();
+
+/** Marks an internal request as made by the OAuth app with this credential. */
+export function asMcpAgentRequest(request: Request, credentialId: string): Request {
+  mcpRequests.set(request, credentialId);
+  return request;
+}
+
 export async function requireAgent(
   env: Env,
   request: Request,
   workspaceId: string,
   scope: "read" | "write",
 ): Promise<AgentIdentity> {
-  const hash = await hashToken(bearerToken(request));
-  const row = await env.DIRECTORY.prepare(`
-    SELECT ac.id AS credentialId, ac.workspace_id AS workspaceId,
-      ac.scopes_json AS scopesJson
-    FROM agent_credentials ac
-    JOIN workspaces w ON w.id = ac.workspace_id
-    WHERE ac.token_hash = ?
-      AND ac.workspace_id = ?
-      AND ac.status = 'active'
-      AND w.state IN ('unclaimed', 'active')
-    LIMIT 1
-  `)
-    .bind(hash, workspaceId)
-    .first<{ credentialId: string; workspaceId: string; scopesJson: string }>();
+  const mcpCredentialId = mcpRequests.get(request);
+  type Row = { credentialId: string; workspaceId: string; scopesJson: string };
+  const row = mcpCredentialId
+    ? await env.DIRECTORY.prepare(`
+        SELECT ac.id AS credentialId, ac.workspace_id AS workspaceId,
+          ac.scopes_json AS scopesJson
+        FROM agent_credentials ac
+        JOIN workspaces w ON w.id = ac.workspace_id
+        WHERE ac.id = ?
+          AND ac.workspace_id = ?
+          AND ac.kind = 'oauth'
+          AND ac.status = 'active'
+          AND w.state IN ('unclaimed', 'active')
+        LIMIT 1
+      `)
+        .bind(mcpCredentialId, workspaceId)
+        .first<Row>()
+    : await env.DIRECTORY.prepare(`
+        SELECT ac.id AS credentialId, ac.workspace_id AS workspaceId,
+          ac.scopes_json AS scopesJson
+        FROM agent_credentials ac
+        JOIN workspaces w ON w.id = ac.workspace_id
+        WHERE ac.token_hash = ?
+          AND ac.workspace_id = ?
+          AND ac.kind = 'token'
+          AND ac.status = 'active'
+          AND w.state IN ('unclaimed', 'active')
+        LIMIT 1
+      `)
+        .bind(await hashToken(bearerToken(request)), workspaceId)
+        .first<Row>();
   if (!row) throw new HttpError(401, "Unauthorized");
 
   const scopes = JSON.parse(row.scopesJson) as string[];
@@ -1073,18 +1103,18 @@ export async function revokeAgentCredential(
   env: Env,
   workspaceId: string,
   credentialId: string,
-): Promise<void> {
-  const result = await env.DIRECTORY.prepare(`
+): Promise<{ kind: "token" | "oauth"; oauthGrantId: string | null }> {
+  const row = await env.DIRECTORY.prepare(`
     UPDATE agent_credentials
     SET status = 'revoked',
         revoked_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
     WHERE id = ? AND workspace_id = ? AND status = 'active'
+    RETURNING kind, oauth_grant_id AS oauthGrantId
   `)
     .bind(credentialId, workspaceId)
-    .run();
-  if (result.meta.changes !== 1) {
-    throw new HttpError(404, "Agent credential not found");
-  }
+    .first<{ kind: "token" | "oauth"; oauthGrantId: string | null }>();
+  if (!row) throw new HttpError(404, "Agent credential not found");
+  return row;
 }
 
 export async function revokeHumanSession(env: Env, request: Request): Promise<void> {
@@ -1409,11 +1439,12 @@ export async function listAgentCredentials(
   env: Env,
   workspaceId: string,
 ): Promise<
-  Array<{ id: string; label: string; prefix: string; scopes: string[]; status: string; lastUsedAt: string | null; createdAt: string }>
+  Array<{ id: string; label: string; prefix: string; scopes: string[]; status: string; lastUsedAt: string | null; createdAt: string; kind: string; clientName: string | null }>
 > {
   const rows = await env.DIRECTORY.prepare(`
     SELECT id, label, token_prefix AS prefix, scopes_json AS scopesJson,
-      status, last_used_at AS lastUsedAt, created_at AS createdAt
+      status, last_used_at AS lastUsedAt, created_at AS createdAt,
+      kind, oauth_client_name AS clientName
     FROM agent_credentials
     WHERE workspace_id = ?
     ORDER BY created_at DESC
@@ -1427,6 +1458,8 @@ export async function listAgentCredentials(
       status: string;
       lastUsedAt: string | null;
       createdAt: string;
+      kind: string;
+      clientName: string | null;
     }>();
   return rows.results.map((row) => ({
     ...row,
@@ -1619,4 +1652,145 @@ export async function cleanupAbandonedWorkspaces(env: Env): Promise<number> {
     ).bind(tombstoneCutoff),
   ]);
   return cleaned;
+}
+
+// --- MCP apps connected through OAuth ---
+
+const AGENT_LABEL_PATTERN = /^[a-z0-9_-]+$/;
+
+/** A valid, unused credential label for an OAuth client ("Claude Code" -> "claude-code", then "claude-code-2"). */
+export async function suggestAgentLabel(
+  env: Env,
+  workspaceId: string,
+  clientName: string,
+): Promise<string> {
+  const base =
+    clientName
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, "-")
+      .replace(/-+/g, "-")
+      .replace(/^-|-$/g, "")
+      .slice(0, 40) || "mcp-app";
+  for (let n = 1; n < 100; n += 1) {
+    const label = n === 1 ? base : `${base}-${n}`;
+    const taken = await env.DIRECTORY.prepare(
+      "SELECT 1 FROM agent_credentials WHERE workspace_id = ? AND label = ? AND status = 'active'",
+    )
+      .bind(workspaceId, label)
+      .first();
+    if (!taken) return label;
+  }
+  return `${base}-${crypto.randomUUID().slice(0, 8)}`;
+}
+
+/**
+ * Creates the agent credential behind an approved OAuth app. It has no bearer
+ * token: token_hash is a discarded random value and bearer auth only accepts
+ * kind 'token'. The app reaches it only through /mcp.
+ */
+export async function createOAuthCredential(
+  env: Env,
+  workspaceId: string,
+  label: string,
+  clientName: string,
+): Promise<{ id: string; label: string }> {
+  if (!AGENT_LABEL_PATTERN.test(label)) {
+    throw new HttpError(400, "Agent label must be lowercase letters, digits, '-' or '_'");
+  }
+  if (label.length > 120) throw new HttpError(400, "Agent label is too long");
+  const duplicate = await env.DIRECTORY.prepare(
+    "SELECT 1 FROM agent_credentials WHERE workspace_id = ? AND label = ? AND status = 'active'",
+  )
+    .bind(workspaceId, label)
+    .first();
+  if (duplicate) throw new HttpError(409, `An agent named '${label}' already exists`);
+  const id = newId("credential");
+  const unusable = await newOpaqueToken("agent");
+  await env.DIRECTORY.prepare(`
+    INSERT INTO agent_credentials (
+      id, workspace_id, token_hash, token_prefix, label, scopes_json, kind, oauth_client_name
+    ) VALUES (?, ?, ?, 'oauth', ?, ?, 'oauth', ?)
+  `)
+    .bind(id, workspaceId, unusable.hash, label, JSON.stringify(["read", "write"]), clientName.slice(0, 200))
+    .run();
+  return { id, label };
+}
+
+/** The OAuth credential's current state, or null if it does not exist. */
+export async function oauthCredentialState(
+  env: Env,
+  credentialId: string,
+): Promise<{ status: string; kind: string; workspaceId: string; oauthGrantId: string | null } | null> {
+  return env.DIRECTORY.prepare(`
+    SELECT ac.status, ac.kind, ac.workspace_id AS workspaceId, ac.oauth_grant_id AS oauthGrantId
+    FROM agent_credentials ac
+    JOIN workspaces w ON w.id = ac.workspace_id
+    WHERE ac.id = ? AND w.state = 'active'
+  `)
+    .bind(credentialId)
+    .first();
+}
+
+/** Records the OAuth grant behind a credential the first time /mcp sees it. */
+export async function recordOAuthGrant(
+  env: Env,
+  credentialId: string,
+  grantId: string,
+): Promise<void> {
+  await env.DIRECTORY.prepare(
+    "UPDATE agent_credentials SET oauth_grant_id = ? WHERE id = ? AND kind = 'oauth' AND oauth_grant_id IS NULL",
+  )
+    .bind(grantId, credentialId)
+    .run();
+}
+
+/**
+ * Who is approving an OAuth app: with Cloudflare Access required, the user
+ * whose verified email is the Access email; otherwise (local dev, tests) the
+ * user behind the frank_session cookie.
+ */
+export async function consentUser(
+  env: Env,
+  request: Request,
+): Promise<{ userId: string; email: string } | null> {
+  if (accessRequired(env)) {
+    const email = await accessEmail(request, env);
+    if (!email) return null;
+    const user = await env.DIRECTORY.prepare(
+      "SELECT id FROM users WHERE email_normalized = ? AND email_verified_at IS NOT NULL",
+    )
+      .bind(email)
+      .first<{ id: string }>();
+    return user ? { userId: user.id, email } : null;
+  }
+  const sessionToken = parseCookies(request).get("frank_session");
+  if (!sessionToken) return null;
+  const row = await env.DIRECTORY.prepare(`
+    SELECT u.id AS userId, u.email_normalized AS email
+    FROM browser_sessions bs
+    JOIN users u ON u.id = bs.user_id
+    WHERE bs.token_hash = ?
+      AND bs.revoked_at IS NULL
+      AND bs.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+  `)
+    .bind(await hashToken(sessionToken))
+    .first<{ userId: string; email: string }>();
+  return row ?? null;
+}
+
+/** Active workspaces this user owns. */
+export async function ownedWorkspaces(
+  env: Env,
+  userId: string,
+): Promise<Array<{ id: string; title: string }>> {
+  const rows = await env.DIRECTORY.prepare(`
+    SELECT w.id, COALESCE(w.page_title, w.display_name, w.id) AS title
+    FROM workspace_owners wo
+    JOIN workspaces w ON w.id = wo.workspace_id
+    WHERE wo.user_id = ? AND w.state = 'active'
+    ORDER BY w.created_at
+  `)
+    .bind(userId)
+    .all<{ id: string; title: string }>();
+  return rows.results;
 }

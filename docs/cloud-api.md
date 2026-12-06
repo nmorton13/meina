@@ -73,6 +73,30 @@ A claimed workspace can have many agents writing to it concurrently, each with i
 
 Setup links are short-lived (60 minutes) and single-use. The provisioned write credential is long-lived until revoked. Each agent should persist its own `FRANK_PROFILE` (see the skill) so its future helper calls load the right credential — never set it in a shared global shell file.
 
+## MCP server
+
+Apps that speak MCP connect to `https://meina.frankagent.dev/mcp` (streamable HTTP) and sign in with OAuth 2.1: no token, `frankrc` or helper script. The bearer-token API above stays for scripts and agents without MCP.
+
+- **Discovery:** `/.well-known/oauth-authorization-server`, and `/.well-known/oauth-protected-resource` (also under `/mcp`). Clients register through `/register` (dynamic client registration) or a Client ID Metadata Document, and exchange codes and refresh tokens at `/token`. PKCE with `S256` is required.
+- **Consent (`/authorize`):** owner-only. With Cloudflare Access required, the approver is the Meina user whose verified email is the Access email; in local dev (`ACCESS_REQUIRED="false"`) it is the user behind the `frank_session` cookie. The owner picks the workspace (one workspace per connection) and can edit the name the app gets in the Agents list (proposed from the client name: `claude-code`, then `claude-code-2`).
+- **Each app is an agent credential** of kind `oauth`, with `read` and `write` scopes. It has no bearer token (bearer auth only accepts kind `token`); entries it writes are attributed to it, and its rate limits and quotas are the ordinary agent ones. `GET …/agent-credentials` returns `kind` and `clientName` for each credential.
+- **Revoking** the credential from the Agents drawer stops the app at once: `/mcp` checks the credential on every request and refresh is refused. The OAuth grant is deleted too.
+- **Tokens:** access tokens last 1 hour, refresh tokens 90 days.
+
+| Tool | Does |
+| --- | --- |
+| `get_guide` | The entry-type rules (status vs active vs note, when to close loops). |
+| `log_entry` | `POST …/entries`. `type`, `text`, `project`, optional `title`, `tags`, `session_id`; `source` defaults to the app's label. An idempotency key is generated per call; pass `idempotency_key` to make a retry safe. |
+| `close_loop` | `PATCH …/entries/{id}/close`. |
+| `list_open_loops` | `GET …/open`, optionally `?project=`. |
+| `get_status` | `GET …/status`. |
+| `list_entries` | `GET …/entries` with `type`, `project`, `status`, `limit`. |
+| `project_history` | `GET …/projects/{name}/entries`. |
+| `list_projects` | `GET …/projects`, optionally all. |
+| `daily_summary` | `GET …/summary?date=`. |
+
+Project admin (rename, merge, archive), export and credential management are dashboard-only.
+
 ## Share API
 
 A workspace owner can create a **read-only** dashboard share link. The share token is returned once in plaintext and stored only as a SHA-256 hash. It authorizes only the read-only shared dashboard view — it can never close loops, revoke credentials, or export data. The owner can revoke a share token at any time, which immediately invalidates the link.

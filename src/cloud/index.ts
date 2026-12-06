@@ -33,6 +33,7 @@ import {
   withSecurityHeaders,
 } from "./http";
 import { requireOwnerAccess } from "./access";
+import { handleAuthorize, meinaOAuthProvider } from "./oauth";
 import { hashText } from "./tokens";
 import {
   isWorkspaceEntryType,
@@ -56,7 +57,7 @@ const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
 // LEGACY_ORIGINS (for example after a hostname change). Agent API, setup-link,
 // share-link, skill, and health routes keep answering on every hostname, so
 // agents with an old FRANK_CLOUD_BASE and already-shared links keep working.
-const OWNER_PAGE_PATTERN = /^\/(?:|w\/[^/]+|claim|verify|login|agent-setup)$/;
+const OWNER_PAGE_PATTERN = /^\/(?:|w\/[^/]+|claim|verify|login|agent-setup|authorize|connect)$/;
 
 function legacyRedirect(request: Request, url: URL, env: Env): Response | null {
   if (request.method !== "GET" || !OWNER_PAGE_PATTERN.test(url.pathname)) return null;
@@ -236,6 +237,12 @@ async function handle(
 
   if (request.method === "GET" && url.pathname === "/health") {
     return jsonResponse({ ok: true, service: "frank-cloud" });
+  }
+
+  // MCP app consent (OAuth). Owner-only: Cloudflare Access guards the path,
+  // and handleAuthorize maps the approver to a Meina user.
+  if (url.pathname === "/authorize") {
+    return handleAuthorize(request, env);
   }
 
   if (request.method === "GET" && (url.pathname === "/" || url.pathname === "")) {
@@ -591,7 +598,10 @@ async function handle(
     const workspaceId = decodeURIComponent(openRoute[1]!);
     await requireAgent(env, request, workspaceId, "read");
     return jsonResponse(
-      await env.WORKSPACES.getByName(workspaceId).listOpenLoopsPage(100),
+      await env.WORKSPACES.getByName(workspaceId).listOpenLoopsPage(
+        100,
+        url.searchParams.get("project")?.slice(0, 160) || undefined,
+      ),
     );
   }
 
@@ -674,8 +684,16 @@ async function handle(
   if (request.method === "POST" && credentialRoute) {
     requireSameOrigin(request, String(env.APP_ORIGIN));
     const workspaceId = decodeURIComponent(credentialRoute[1]!);
-    await requireHuman(env, request, workspaceId);
-    await revokeAgentCredential(env, workspaceId, decodeURIComponent(credentialRoute[2]!));
+    const human = await requireHuman(env, request, workspaceId);
+    const revoked = await revokeAgentCredential(env, workspaceId, decodeURIComponent(credentialRoute[2]!));
+    if (revoked.kind === "oauth" && revoked.oauthGrantId) {
+      // The credential is already dead (checked on every /mcp call and on
+      // refresh); deleting the grant also drops its tokens. A grant that has
+      // expired or is owned by another user is fine to miss.
+      await env.OAUTH_PROVIDER.revokeGrant(revoked.oauthGrantId, human.userId).catch((error: unknown) => {
+        console.error("OAuth grant revoke failed", error);
+      });
+    }
     return jsonResponse({ revoked: true });
   }
 
@@ -1427,10 +1445,42 @@ function renderSharedWorkspace(
 </html>`;
 }
 
+async function appFetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  try {
+    return await handle(request, env, ctx);
+  } catch (error) {
+    if (error instanceof HttpError) {
+      return jsonResponse({ error: error.message }, error.status);
+    }
+    console.error("Unhandled request error", error);
+    return jsonResponse({ error: "Internal server error" }, 500);
+  }
+}
+
 export default {
+  // The OAuth provider serves /token, /register and the discovery documents,
+  // guards /mcp, and passes every other request to appFetch. Legacy-host
+  // redirects run first so an OAuth flow never splits across hostnames.
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     try {
-      return await handle(request, env, ctx);
+      const url = new URL(request.url);
+      const moved = legacyRedirect(request, url, env);
+      if (moved) return moved;
+      // RFC 9728 puts this at /.well-known/oauth-protected-resource/mcp (served
+      // by the provider, which answers 404 for the root form). Some MCP
+      // clients probe the root, so serve the same document there.
+      if (request.method === "GET" && url.pathname === "/.well-known/oauth-protected-resource") {
+        const origin = String(env.APP_ORIGIN).replace(/\/+$/, "");
+        const response = jsonResponse({
+          resource: `${origin}/mcp`,
+          authorization_servers: [origin],
+          bearer_methods_supported: ["header"],
+          resource_name: "Meina work log",
+        });
+        response.headers.set("access-control-allow-origin", "*");
+        return response;
+      }
+      return await meinaOAuthProvider(env, appFetch).fetch(request, env, ctx);
     } catch (error) {
       if (error instanceof HttpError) {
         return jsonResponse({ error: error.message }, error.status);
