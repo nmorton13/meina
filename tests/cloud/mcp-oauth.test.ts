@@ -5,7 +5,7 @@ import { requestClaimVerification } from "../../src/cloud/directory";
 import type { TransactionalEmail } from "../../src/cloud/email";
 import worker from "../../src/cloud/index";
 
-const ORIGIN = "https://frank.test";
+const ORIGIN = "https://meina.test";
 const BOOTSTRAP_TOKEN = "test-bootstrap-token-for-tests-only";
 const REDIRECT = "https://client.example/callback";
 
@@ -29,7 +29,7 @@ async function bootstrap(label: string): Promise<Workspace> {
   return (await response.json()) as Workspace;
 }
 
-/** Claims the workspace and returns the owner's frank_session cookie. */
+/** Claims the workspace and returns the owner's meina_session cookie. */
 async function ownerCookie(ws: Workspace): Promise<string> {
   let delivered: TransactionalEmail | undefined;
   await requestClaimVerification(env, ws.claim.token, `owner-${crypto.randomUUID()}@example.com`, ORIGIN, async (m) => {
@@ -341,6 +341,18 @@ describe("MCP over OAuth", () => {
     const rows = await env.DIRECTORY.prepare("SELECT id FROM users").all<{ id: string }>();
     expect(rows.results.length).toBeGreaterThan(0);
     for (const row of rows.results) expect(row.id).not.toContain(":");
+  });
+
+  it("serves /connect as markdown naming this deployment's MCP URL", async () => {
+    const response = await exports.default.fetch(`${ORIGIN}/connect`);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("text/markdown");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    const text = await response.text();
+    expect(text).toContain(`claude mcp add --transport http --scope user meina ${ORIGIN}/mcp`);
+    expect(text).toContain("get_guide");
+    expect(text).toContain("## 1. Remove the old setup");
+    expect(text).toContain("Do **not** touch **frank-memory**");
   });
 
   it("keeps the scheduled handler", async () => {

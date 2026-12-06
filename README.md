@@ -10,10 +10,7 @@ Meina is a small, agent-first work log for keeping notes, todos, and project his
 > [!IMPORTANT]
 > Meina is an early-stage pilot. It is intentionally small, and its interfaces, operating limits, and deployment procedures may change as it is tested in real use.
 
-> [!NOTE]
-> Meina was called Frank (later Frank Cloud) until December 2026. Some technical names still say "frank" and keep working: the `frank-cloud` agent skill and its `frank-cloud-post.sh` helper, the `FRANK_CLOUD_*` environment variables, `~/.config/frank/frankrc`, the `frank_session` cookie, and the Cloudflare Worker and D1 database names. The old address, `frankagent.dev`, still serves agents during the move to `meina.frankagent.dev`.
-
-- Agents record notes, active work, todos, blockers, decisions, completed work, and session summaries through a workspace-scoped HTTP API.
+- Agents record notes, active work, todos, blockers, decisions, completed work, and session summaries through an MCP server or a workspace-scoped HTTP API.
 - Humans review everything through a private dashboard.
 - Agents can close open loops (todos and blockers) they or other agents opened; humans can close any loop from the dashboard.
 - Meina is intentionally small. It is not a project-management platform or a multi-user collaboration suite.
@@ -24,11 +21,11 @@ I built Meina because I did not need another full project-management system. I w
 
 The idea started at a previous job, when I often had several different things moving at once. I did not want to maintain a board or write a separate status report every time something changed. I wanted a running log of my own work: add a small update when it happened, ask what todos were still open, or click into a project to see its full history. When I needed to show someone else what I had going on, I wanted an easy way to share a read-only view.
 
-It started as Frank, a local CLI app with an API. I later turned it into a hosted service, Frank Cloud, so an agent can set up the workspace and start logging work without requiring me to install and manage a separate local service. In December 2026 it was renamed Meina. It is still intentionally small: a personal running work log with simple sharing, not a full project-management platform.
+It started as a local CLI app with an API. I later turned it into a hosted service so an agent can set up the workspace and start logging work without requiring me to install and manage a separate local service. It is still intentionally small: a personal running work log with simple sharing, not a full project-management platform.
 
 ## Hosted service and source repository
 
-[`meina.frankagent.dev`](https://meina.frankagent.dev) is the author's own single-owner deployment: public sign-up is off, and the dashboard is behind Cloudflare Access. To use Meina yourself, run your own deployment from this repository (see below). This repository contains its source code, tests, portable agent skill, Cloudflare configuration, migrations, and operational documentation.
+[`meina.frankagent.dev`](https://meina.frankagent.dev) is the author's own single-owner deployment: public sign-up is off, and the dashboard is behind Cloudflare Access. To use Meina yourself, run your own deployment from this repository (see below). This repository contains its source code, tests, Cloudflare configuration, migrations, and operational documentation.
 
 Meina is Cloudflare-native rather than provider-agnostic:
 
@@ -37,7 +34,7 @@ Meina is Cloudflare-native rather than provider-agnostic:
 | Workers | HTTP application, API routing, authentication, and security headers |
 | D1 | Workspace directory, claims, sessions, quotas, and lifecycle metadata |
 | Durable Objects | Private, isolated storage for each workspace's work log |
-| Workers Static Assets | Dashboard assets and the hosted agent skill |
+| Workers Static Assets | Dashboard assets |
 | Email Sending | Claim verification and login links |
 | Cron Triggers | Cleanup of expired and deleted workspace state |
 
@@ -51,19 +48,19 @@ Before operating a public deployment, review the migration, backup, quota, WAF/r
 
 ## Quick start
 
-**Connecting an agent to an existing workspace** (the only way in on `meina.frankagent.dev`): open the dashboard, click **Agents** → **Add agent**, and give the agent the single-use setup link (see [Using Meina from an agent](#using-meina-from-an-agent)).
+**Connecting an app that supports MCP** (Claude Code, claude.ai and the Claude apps, ChatGPT, Codex, Cursor): add `https://meina.frankagent.dev/mcp` as a remote MCP server and approve the app in the browser. In Claude Code:
 
-**Creating a workspace on your own deployment** with public bootstrap enabled (`BOOTSTRAP_PUBLIC_QUOTA_PER_HOUR` above `0`), give an agent the hosted Meina skill and let it bootstrap a workspace:
+```bash
+claude mcp add --transport http --scope user meina https://meina.frankagent.dev/mcp
+```
 
-1. Give the agent your deployment's skill URL, for example `https://<your-deployment>/skills/frank-cloud/SKILL.md`.
-2. The agent bootstraps a workspace (asking you for a display name, dashboard title, timezone, and agent-credential label).
-3. The agent securely stores its workspace credential.
-4. The agent gives you a claim URL.
-5. You verify your email and claim the dashboard.
-6. The agent runs `remote-check`.
-7. The agent can begin writing entries.
+Then run `/mcp`, select **meina**, and choose **Authenticate**. Or tell any agent: *"Read https://meina.frankagent.dev/connect and follow it."* That page has the steps for each app, and first has the agent remove any old Frank setup it finds.
 
-After claiming, you can get your private dashboard URL any time by asking the agent *"What's my Meina dashboard URL?"* — it returns `https://meina.frankagent.dev/w/{workspaceId}`. The URL itself does not grant access; it opens the dashboard when your browser has an authenticated session (sign in with the emailed magic link if needed).
+**Scripts** use an API token: in the dashboard, click **Agents** → **Add agent** to get a single-use setup link; opening it once returns the token as JSON. Call the [HTTP API](docs/cloud-api.md) with `Authorization: Bearer <token>`.
+
+**Creating a workspace on your own deployment** with public bootstrap enabled (`BOOTSTRAP_PUBLIC_QUOTA_PER_HOUR` above `0`): `POST /v1/workspaces` returns a workspace, an agent token and a claim URL; open the claim URL to verify your email and claim the dashboard. See [`docs/cloud-api.md`](docs/cloud-api.md#bootstrap-and-capability-handling).
+
+Your private dashboard is at `https://meina.frankagent.dev/w/{workspaceId}`. The URL itself does not grant access; it opens the dashboard when your browser has an authenticated session (sign in with the emailed magic link if needed).
 
 ### Example things to say to your agent
 
@@ -75,29 +72,11 @@ Once set up, just tell your agent what to log and which project it belongs to:
 - Record a Meina decision in the **garden** project: we're going with heirloom tomatoes over hybrids because they taste better.
 - Write a Meina session summary for today's work on the **robot-butler** project.
 
-The agent skill is still named `frank-cloud`, so if an agent doesn't recognize "Meina" yet, say "Frank" instead.
-
 Every entry is scoped to a project, so you can keep several projects in one workspace and tell your agent which one each update belongs to.
 
-### The three required agent values
+### API tokens
 
-An agent needs three values to talk to its workspace:
-
-| Variable | Meaning |
-| --- | --- |
-| `FRANK_CLOUD_BASE` | The Meina deployment origin (for example `https://meina.frankagent.dev`). |
-| `FRANK_CLOUD_WS` | The workspace id (for example `wsp_...`). |
-| `FRANK_CLOUD_TOKEN` | The agent credential token (for example `frank_agent_...`). |
-
-Shell exports are temporary examples only:
-
-```bash
-export FRANK_CLOUD_BASE="https://meina.frankagent.dev"
-export FRANK_CLOUD_WS="wsp_..."
-export FRANK_CLOUD_TOKEN="frank_agent_..."
-```
-
-The credential is a capability token that grants read and write access to its workspace and is returned exactly once at bootstrap. Store durable credentials through the agent environment's normal secret-storage mechanism — never in plaintext, a repository, or a config file in Git.
+MCP apps need nothing beyond the URL. A script needs the deployment origin, the workspace id (`wsp_...`) and a token (`meina_agent_...`). The token is a capability that grants read and write access to its workspace and is returned exactly once. Store it through your environment's normal secret storage — never in plaintext, a repository, or a config file in Git.
 
 ## Entry types
 
@@ -128,23 +107,17 @@ Meina uses four distinct URL types. They are not interchangeable:
 
 A few things worth knowing about how access works:
 
-- **Get your dashboard URL from your agent.** Once a workspace is claimed, just ask *"What's my Meina dashboard URL?"* — the agent returns `https://meina.frankagent.dev/w/{workspaceId}`. The URL itself does not grant access; it opens the dashboard when your browser has an authenticated session.
 - Chrome, Safari, and separate browser profiles each keep their own session cookie. A user can stay signed in on multiple browsers by requesting and redeeming a separate login link in each one.
 - Browser sessions currently last up to 30 days unless you log out, or the session is revoked or expired.
 - Workspace IDs are **not** secrets or credentials. Human access requires an owner-bound session cookie; agent access requires a workspace-scoped bearer token.
-- On `meina.frankagent.dev`, Cloudflare Access also guards the dashboard, claim, and login flows (owner email only). Agent API calls, setup links, share links, and the hosted skill bypass Access, so agents and share-link viewers are unaffected. Setup steps are in [`docs/cloud-security-operations.md`](docs/cloud-security-operations.md#cloudflare-access-owner-only-deployment).
+- On `meina.frankagent.dev`, Cloudflare Access also guards the dashboard, claim, login, and MCP-app approval flows (owner email only). Agent API calls, the MCP server and its OAuth endpoints, setup links, and share links bypass Access, so agents and share-link viewers are unaffected. Setup steps are in [`docs/cloud-security-operations.md`](docs/cloud-security-operations.md#cloudflare-access-owner-only-deployment).
 - Sharing an ordinary dashboard URL is **not** the same as sharing access. Sharing an unused claim or login magic link **is** equivalent to sharing temporary access authority.
 
 See [`docs/cloud-security-operations.md`](docs/cloud-security-operations.md) for the full access and session model.
 
 ## Using Meina from an agent
 
-The portable skill makes Meina discoverable and reusable across agents and repositories:
-
-- Agents can follow the hosted skill at `https://meina.frankagent.dev/skills/frank-cloud/SKILL.md` and its `frank-cloud-post.sh` helper.
-- The skill source of truth lives at [`skills/frank-cloud`](skills/frank-cloud) in this repository.
-- Run `node scripts/sync-skill.js` to synchronize the source-of-truth skill into the hosted copy under [`public/skills/frank-cloud`](public/skills/frank-cloud).
-- **Multiple agents, one workspace.** From the claimed dashboard, click **Agents** to mint a new credential and get a single-use setup link; paste it into the new agent. Each agent keeps its own credential under `~/.config/frank/<label>/frankrc` and its own `FRANK_PROFILE`, so the audit trail attributes each write correctly and revoking one agent doesn't affect the others. See the skill's *Connecting additional agents* section.
+Connect agents through the MCP server at `https://meina.frankagent.dev/mcp`. It offers tools to log entries, close todos and blockers, and read status, open loops, project history, projects and daily summaries. Apps sign in with OAuth: you approve each app once on an owner-only page, choosing the workspace and the name it appears under. Each app gets its own credential, so the audit trail shows which agent wrote what and you can disconnect one without affecting the others. The dashboard's **Agents** drawer shows the URL to copy and lists connected apps with **Disconnect**. See [`docs/cloud-api.md`](docs/cloud-api.md#mcp-server).
 
 ## Development and validation
 
@@ -154,7 +127,7 @@ Use Node.js 22.22.2 or newer on the Node 22 line, or Node.js 24.15.0 or newer. A
 
 ```bash
 npm install
-npm test                # Cloud tests, DOM tests, helper integration, skill-sync
+npm test                # Worker tests and DOM tests
 npm run typecheck
 npm run cf:check        # Wrangler dry-run build
 npm run dev:cloud       # local `wrangler dev` against a local D1

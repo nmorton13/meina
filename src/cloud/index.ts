@@ -33,6 +33,7 @@ import {
   withSecurityHeaders,
 } from "./http";
 import { requireOwnerAccess } from "./access";
+import { connectInstructions } from "./connect";
 import { handleAuthorize, meinaOAuthProvider } from "./oauth";
 import { hashText } from "./tokens";
 import {
@@ -55,8 +56,8 @@ const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
 // through requireHuman.
 // Browser pages that move to APP_ORIGIN when a request arrives on one of the
 // LEGACY_ORIGINS (for example after a hostname change). Agent API, setup-link,
-// share-link, skill, and health routes keep answering on every hostname, so
-// agents with an old FRANK_CLOUD_BASE and already-shared links keep working.
+// share-link, MCP, and health routes keep answering on every hostname, so
+// agents configured with an old base URL and already-shared links keep working.
 const OWNER_PAGE_PATTERN = /^\/(?:|w\/[^/]+|claim|verify|login|agent-setup|authorize|connect)$/;
 
 function legacyRedirect(request: Request, url: URL, env: Env): Response | null {
@@ -236,7 +237,7 @@ async function handle(
   if (moved) return moved;
 
   if (request.method === "GET" && url.pathname === "/health") {
-    return jsonResponse({ ok: true, service: "frank-cloud" });
+    return jsonResponse({ ok: true, service: "meina" });
   }
 
   // MCP app consent (OAuth). Owner-only: Cloudflare Access guards the path,
@@ -246,37 +247,29 @@ async function handle(
   }
 
   if (request.method === "GET" && (url.pathname === "/" || url.pathname === "")) {
-    return htmlResponse(renderLandingPage());
+    return htmlResponse(renderLandingPage(String(env.APP_ORIGIN).replace(/\/+$/, "")));
   }
 
-  if (request.method === "GET" && url.pathname === "/agent-setup") {
-    return htmlResponse(renderAgentSetupPage());
-  }
-
-  // Host the portable agent skill and its helper so an agent can fetch them
-  // directly instead of requiring a manual copy from the repository.
-  const skillAsset = pathMatch(
-    url.pathname,
-    /^\/skills\/frank-cloud\/(SKILL\.md|frank-cloud-post\.sh)$/,
-  );
-  if (request.method === "GET" && skillAsset) {
-    const asset = await env.ASSETS.fetch(
-      new Request(new URL(`/skills/frank-cloud/${skillAsset[1]!}`, url)),
-    );
+  // Markdown an agent reads to connect itself to the MCP server (public).
+  if (request.method === "GET" && url.pathname === "/connect") {
     return withSecurityHeaders(
-      new Response(asset.body, {
-        status: asset.status,
+      new Response(connectInstructions(String(env.APP_ORIGIN).replace(/\/+$/, "")), {
         headers: {
-          "cache-control": "public, max-age=3600",
-          "content-type": skillAsset[1] === "SKILL.md" ? "text/markdown" : "text/x-shellscript",
+          "content-type": "text/markdown; charset=utf-8",
+          "cache-control": "no-store",
+          "x-robots-tag": "noindex",
         },
       }),
     );
   }
 
+  if (request.method === "GET" && url.pathname === "/agent-setup") {
+    return htmlResponse(renderAgentSetupPage(String(env.APP_ORIGIN).replace(/\/+$/, "")));
+  }
+
   const asset = pathMatch(
     url.pathname,
-    /^\/assets\/(frank\.css|cloud-workspace\.js|cloud-claim\.js|cloud-login\.js|cloud-verify\.js)$/,
+    /^\/assets\/(meina\.css|cloud-workspace\.js|cloud-claim\.js|cloud-login\.js|cloud-verify\.js)$/,
   );
   if (request.method === "GET" && asset) {
     const response = await env.ASSETS.fetch(new Request(new URL(`/${asset[1]!}`, url), request));
@@ -903,14 +896,14 @@ async function handle(
   return jsonResponse({ error: "Not found" }, 404);
 }
 
-function renderLandingPage(): string {
+function renderLandingPage(origin: string): string {
   return `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Meina — a work log for you and your agents</title>
-    <link rel="stylesheet" href="/assets/frank.css">
+    <link rel="stylesheet" href="/assets/meina.css">
   </head>
   <body class="admin-page cloud-workspace claim-workspace">
     <main class="admin-shell">
@@ -929,8 +922,7 @@ function renderLandingPage(): string {
       </section>
       <section class="admin-card">
         <h2>Get started</h2>
-        <p>This deployment has a single owner, and public sign-up is off. To connect an agent, open your dashboard, click <strong>Agents</strong> → <strong>Add agent</strong>, and tell your agent:</p>
-        <pre><code>Read @url:\`&lt;setup-url&gt;\` and set up Meina for me.</code></pre>
+        <p>This deployment has a single owner, and public sign-up is off. To connect an agent, add <code>${htmlEscape(origin)}/mcp</code> as a remote MCP server in it (Claude Code, the Claude apps, ChatGPT, Codex, Cursor) and approve it in the browser, or tell the agent: <code>Read ${htmlEscape(origin)}/connect and follow it.</code></p>
         <p>Want your own Meina? The source is open: run your own deployment from the repository.</p>
         <p>Once it is set up, just tell your agent what to log and which project it belongs to:</p>
         <ul>
@@ -948,47 +940,31 @@ function renderLandingPage(): string {
 </html>`;
 }
 
-function renderAgentSetupPage(): string {
+function renderAgentSetupPage(origin: string): string {
   return `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Meina agent setup</title>
-    <link rel="stylesheet" href="/assets/frank.css">
+    <link rel="stylesheet" href="/assets/meina.css">
   </head>
   <body class="admin-page cloud-workspace claim-workspace">
     <main class="admin-shell">
       <header class="admin-header">
         <p class="eyebrow">Meina / agent setup</p>
-        <h1>Connect an agent to Frank.</h1>
-        <p>Meina is an agent-first work log. To let an agent (Claude Code, Codex, Cursor, Hermes, ...) write to your workspace, install the portable skill below.</p>
+        <h1>Connect an agent to Meina.</h1>
+        <p>Meina is an agent-first work log. Apps that support MCP connect with one URL; scripts use an API token.</p>
       </header>
       <section class="admin-card">
-        <h2>Tell your agent</h2>
-        <p>From your dashboard, click <strong>Agents</strong> → <strong>Add agent</strong> to get a single-use setup link, then tell your agent:</p>
-        <pre><code>Read @url:\`&lt;setup-url&gt;\` and set up Meina for me.</code></pre>
-        <ol>
-          <li>The agent reads the hosted skill and redeems the setup link once, receiving its own write credential.</li>
-          <li>The agent stores the credential in its own <code>frankrc</code> profile.</li>
-          <li>Run <code>/path/to/frank-cloud-post.sh remote-check</code> to confirm connectivity.</li>
-        </ol>
-        <p>Public sign-up is off on this deployment. If you run your own deployment with public bootstrap enabled, the skill also covers creating and claiming a new workspace.</p>
-        <h2>Manual setup</h2>
-        <p>Fetch the guide and helper from this Worker, or copy them from your repository:</p>
-        <ul>
-          <li><a href="/skills/frank-cloud/SKILL.md">/skills/frank-cloud/SKILL.md</a></li>
-          <li><a href="/skills/frank-cloud/frank-cloud-post.sh">/skills/frank-cloud/frank-cloud-post.sh</a></li>
-        </ul>
-        <h2>Three environment variables</h2>
-        <p>The skill needs three values, which the setup link provides:</p>
-        <pre><code>FRANK_CLOUD_BASE   # your deployment origin
-FRANK_CLOUD_WS     # workspace id (wsp_...)
-FRANK_CLOUD_TOKEN  # agent credential (frank_agent_...)</code></pre>
-        <p>Store the agent credential securely — it is returned only once.</p>
-        <h2>Verify the connection</h2>
-        <p>Run the helper’s connectivity check before writing anything:</p>
-        <pre><code>/path/to/frank-cloud-post.sh remote-check</code></pre>
+        <h2>Apps with MCP</h2>
+        <p>Claude Code, claude.ai and the Claude apps, ChatGPT, Codex and Cursor: add this URL as a remote MCP server, then approve the app in the browser.</p>
+        <pre><code>${htmlEscape(origin)}/mcp</code></pre>
+        <p>Or tell the agent: <code>Read ${htmlEscape(origin)}/connect and follow it.</code> That page has the exact steps for each app.</p>
+        <h2>Scripts</h2>
+        <p>From your dashboard, click <strong>Agents</strong> → <strong>Add agent</strong> to get a single-use setup link. Opening it once returns the token as JSON:</p>
+        <pre><code>{ "base": "${htmlEscape(origin)}", "workspaceId": "wsp_...", "token": "meina_agent_...", ... }</code></pre>
+        <p>Call the HTTP API with <code>Authorization: Bearer &lt;token&gt;</code> and an <code>Idempotency-Key</code> on every write. Store the token securely: it is returned only once.</p>
       </section>
     </main>
   </body>
@@ -1002,7 +978,7 @@ function renderClaimPage(): string {
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Claim your Meina workspace</title>
-    <link rel="stylesheet" href="/assets/frank.css">
+    <link rel="stylesheet" href="/assets/meina.css">
   </head>
   <body class="admin-page cloud-workspace claim-workspace">
     <main class="admin-shell">
@@ -1033,7 +1009,7 @@ function renderVerifyPage(): string {
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Verify your Meina workspace</title>
-    <link rel="stylesheet" href="/assets/frank.css">
+    <link rel="stylesheet" href="/assets/meina.css">
   </head>
   <body class="admin-page cloud-workspace claim-workspace">
     <main class="admin-shell">
@@ -1054,7 +1030,7 @@ function renderLoginPage(): string {
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sign in to Meina</title>
-    <link rel="stylesheet" href="/assets/frank.css">
+    <link rel="stylesheet" href="/assets/meina.css">
   </head>
   <body class="admin-page cloud-workspace claim-workspace">
     <main class="admin-shell">
@@ -1197,7 +1173,7 @@ function renderWorkspace(
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>${htmlEscape(title)}</title>
-    <link rel="stylesheet" href="/assets/frank.css">
+    <link rel="stylesheet" href="/assets/meina.css">
   </head>
   <body class="admin-page cloud-workspace dashboard" data-workspace-id="${htmlEscape(
     workspaceId,
@@ -1242,7 +1218,7 @@ function renderWorkspace(
           </section>
         </div>
       </main>
-      <div class="footer"><span>Meina · Managed Execution, Issues &amp; Next Actions · <a href="/skills/frank-cloud/SKILL.md" class="skill-link">Meina agent skill</a> · Auto-refreshes every 30 seconds</span></div>
+      <div class="footer"><span>Meina · Managed Execution, Issues &amp; Next Actions · <a href="/agent-setup" class="skill-link">Connect an agent</a> · Auto-refreshes every 30 seconds</span></div>
     </div>
     <div class="drawer-backdrop" id="drawerBackdrop" hidden></div>
     <aside
@@ -1398,7 +1374,7 @@ function renderSharedWorkspace(
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>${htmlEscape(title)}</title>
-    <link rel="stylesheet" href="/assets/frank.css">
+    <link rel="stylesheet" href="/assets/meina.css">
   </head>
   <body class="admin-page cloud-workspace dashboard shared-view" data-workspace-id="${htmlEscape(
     workspaceId,

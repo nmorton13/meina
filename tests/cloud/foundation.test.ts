@@ -2,59 +2,48 @@ import { env, exports } from "cloudflare:workers";
 import { evictAllDurableObjects, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 
-describe("Frank Cloud foundation", () => {
+describe("Meina foundation", () => {
   it("serves a no-store health response", async () => {
-    const response = await exports.default.fetch("https://frank.test/health");
+    const response = await exports.default.fetch("https://meina.test/health");
 
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-store");
     await expect(response.json()).resolves.toEqual({
       ok: true,
-      service: "frank-cloud",
+      service: "meina",
     });
   });
 
   it("returns structured JSON for unknown routes", async () => {
-    const response = await exports.default.fetch("https://frank.test/missing");
+    const response = await exports.default.fetch("https://meina.test/missing");
 
     expect(response.status).toBe(404);
     await expect(response.json()).resolves.toEqual({ error: "Not found" });
   });
 
   it("serves a landing page at the root", async () => {
-    const response = await exports.default.fetch("https://frank.test/");
+    const response = await exports.default.fetch("https://meina.test/");
     expect(response.status).toBe(200);
     const html = await response.text();
     expect(html).toContain("A work log for you and your agents");
-    expect(html).toContain("Add agent");
+    expect(html).toContain("https://meina.test/connect");
     expect(html).toContain("Managed Execution, Issues &amp; Next Actions");
     expect(html).not.toContain("public API");
     expect(html).toContain("/login");
   });
 
   it("serves an agent-setup page", async () => {
-    const response = await exports.default.fetch("https://frank.test/agent-setup");
+    const response = await exports.default.fetch("https://meina.test/agent-setup");
     expect(response.status).toBe(200);
     const html = await response.text();
-    expect(html).toContain("Connect an agent to Frank");
-    expect(html).toContain("/skills/frank-cloud/SKILL.md");
-    expect(html).toContain("FRANK_CLOUD_TOKEN");
+    expect(html).toContain("Connect an agent to Meina");
+    expect(html).toContain("https://meina.test/mcp");
+    expect(html).toContain("Authorization: Bearer");
   });
 
-  it("hosts the portable skill and helper for direct download", async () => {
-    const skill = await exports.default.fetch("https://frank.test/skills/frank-cloud/SKILL.md");
-    expect(skill.status).toBe(200);
-    expect(skill.headers.get("content-type")).toContain("markdown");
-    const skillBody = await skill.text();
-    expect(skillBody).toContain("Meina Work Log Skill");
-
-    const helper = await exports.default.fetch(
-      "https://frank.test/skills/frank-cloud/frank-cloud-post.sh",
-    );
-    expect(helper.status).toBe(200);
-    const helperBody = await helper.text();
-    expect(helperBody).toContain("frank-cloud-post.sh");
-    expect(helperBody).toContain("FRANK_CLOUD_BASE");
+  it("no longer hosts the agent skill", async () => {
+    const skill = await exports.default.fetch("https://meina.test/skills/meina/SKILL.md");
+    expect(skill.status).toBe(404);
   });
 
   it("applies the D1 directory migration", async () => {

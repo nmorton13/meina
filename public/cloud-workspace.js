@@ -407,8 +407,9 @@ document.querySelector("#share-button")?.addEventListener("click", loadShareDraw
 
 // --- Agent credential provisioning ("Add agent") ---
 // The owner mints a new write credential and gets a short-lived, single-use
-// setup link to paste into a new agent. The list shows active credentials with
-// a revoke button; revoked credentials remain visible but marked revoked.
+// setup link to paste into a new agent. MCP apps connect themselves through
+// /mcp (OAuth) and show up in the same list as kind "oauth". Every active
+// credential has a revoke button; revoked ones stay visible, marked revoked.
 let lastCreatedSetupUrl = null;
 
 function openAgentsDrawer() {
@@ -437,51 +438,76 @@ function closeAgentsDrawer() {
   document.getElementById("agents-button")?.focus();
 }
 
+function agentLastUsed(c) {
+  if (!c.lastUsedAt) return "never used";
+  const when = new Date(c.lastUsedAt);
+  return Number.isNaN(when.getTime()) ? "never used" : `last used ${when.toLocaleString()}`;
+}
+
 function renderAgentsDrawer({ createdUrl = null, credentials = [], error = null }) {
   lastCreatedSetupUrl = createdUrl;
+  const mcpUrl = `${window.location.origin}/mcp`;
   const created = createdUrl
     ? `<div class="share-actions">
         <button type="button" class="share-copy" data-copy-agent-setup>Copy setup link</button>
       </div>
-      <p class="share-note">Paste this link into the new agent (for example: <em>Read @url:&lt;link&gt;</em>). The link is single-use and expires in 60 minutes; the agent redeems it to receive its write credential. Copy it now — it is shown only once.</p>`
+      <p class="share-note">Opening this link once returns the token as JSON for your script. It is single-use and expires in 60 minutes. Copy it now — it is shown only once.</p>`
     : "";
   const list = credentials.length
     ? `<ul class="share-list">${credentials
-        .map(
-          (c) => `<li class="share-item">
+        .map((c) => {
+          const isApp = c.kind === "oauth";
+          const kind = isApp ? `MCP app${c.clientName ? ` · ${esc(c.clientName)}` : ""}` : `API token · ${esc(c.prefix)}`;
+          return `<li class="share-item" data-agent-kind="${isApp ? "oauth" : "token"}">
             <div class="share-item-meta">
               <span class="share-item-prefix">${esc(c.label)}${c.status === "revoked" ? " (revoked)" : ""}</span>
-              <span class="share-item-expiry">${esc(c.prefix)}</span>
+              <span class="share-item-expiry">${kind} · ${esc(agentLastUsed(c))}</span>
             </div>
-            ${c.status === "active" ? `<button type="button" class="share-revoke" data-revoke-agent="${esc(c.id)}">Revoke</button>` : ""}
-          </li>`,
-        )
+            ${c.status === "active" ? `<button type="button" class="share-revoke" data-revoke-agent="${esc(c.id)}">${isApp ? "Disconnect" : "Revoke"}</button>` : ""}
+          </li>`;
+        })
         .join("")}</ul>`
-    : '<p class="share-empty">No agent credentials yet.</p>';
+    : '<p class="share-empty">No agents yet.</p>';
   const err = error ? `<p class="share-note" style="color:#b91c1c">${esc(error)}</p>` : "";
   document.getElementById("agentsContent").innerHTML = `
     <div class="drawer-head">
       <div>
         <div class="kicker">agents</div>
         <h2>Connect an agent</h2>
-        <p class="sub">Mint a credential for a new agent (Claude, Codex, Cursor, Hermes, …) and hand it a one-time setup link.</p>
+        <p class="sub">Apps with MCP (Claude Code, claude.ai, ChatGPT, Codex, Cursor) connect with one URL. Scripts use an API token.</p>
       </div>
       <button class="close-drawer" type="button" aria-label="Close">×</button>
     </div>
     <section class="drawer-section">
+      <h3>MCP apps</h3>
+      <div class="share-actions">
+        <input id="mcp-url" type="text" readonly value="${esc(mcpUrl)}" aria-label="MCP server URL">
+        <button type="button" class="share-copy" data-copy-mcp-url>Copy URL</button>
+      </div>
+      <p class="share-note">Add this URL as a remote MCP server in the app, then approve it in the browser. To have an agent set itself up, tell it: <em>Read ${esc(window.location.origin)}/connect and follow it.</em></p>
+      <h3>API tokens (scripts)</h3>
       <form id="agent-create-form" class="share-actions">
-        <input id="agent-label" name="label" type="text" placeholder="agent label (e.g. claude)" maxlength="120" required aria-label="Agent label">
+        <input id="agent-label" name="label" type="text" placeholder="token label (e.g. backup-script)" maxlength="120" required aria-label="Agent label">
         <button type="submit" class="share-create" data-create-agent>Add agent</button>
       </form>
       ${created}
       ${err}
-      <h3>Agent credentials</h3>
+      <h3>Connected agents</h3>
       ${list}
     </section>`;
-  document.getElementById("agentsContent").querySelector(".close-drawer")?.addEventListener("click", closeAgentsDrawer);
-  document.getElementById("agentsContent").querySelector("#agent-create-form")?.addEventListener("submit", createAgentSetup);
-  document.getElementById("agentsContent").querySelector("[data-copy-agent-setup]")?.addEventListener("click", copyAgentSetupLink);
-  document.getElementById("agentsContent").querySelectorAll("[data-revoke-agent]").forEach((btn) =>
+  const content = document.getElementById("agentsContent");
+  content.querySelector(".close-drawer")?.addEventListener("click", closeAgentsDrawer);
+  content.querySelector("#agent-create-form")?.addEventListener("submit", createAgentSetup);
+  content.querySelector("[data-copy-agent-setup]")?.addEventListener("click", copyAgentSetupLink);
+  content.querySelector("[data-copy-mcp-url]")?.addEventListener("click", async (event) => {
+    try {
+      await navigator.clipboard.writeText(mcpUrl);
+      event.currentTarget.textContent = "Copied";
+    } catch {
+      content.querySelector("#mcp-url")?.select();
+    }
+  });
+  content.querySelectorAll("[data-revoke-agent]").forEach((btn) =>
     btn.addEventListener("click", () => revokeAgentCredential(btn.getAttribute("data-revoke-agent"))),
   );
 }
@@ -584,7 +610,7 @@ document.querySelector("#export-button")?.addEventListener("click", async () => 
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `frank-backup-${workspaceId}.json`;
+    a.download = `meina-backup-${workspaceId}.json`;
     document.body.appendChild(a);
     a.click();
     a.remove();

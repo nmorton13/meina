@@ -12,7 +12,7 @@ interface BootstrapBody {
 const BOOTSTRAP_TOKEN = "test-bootstrap-token-for-tests-only";
 
 async function bootstrap(label: string): Promise<BootstrapBody> {
-  const response = await exports.default.fetch("https://frank.test/v1/workspaces", {
+  const response = await exports.default.fetch("https://meina.test/v1/workspaces", {
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -39,7 +39,7 @@ async function claimEmailFor(
     env,
     workspace.claim.token,
     email,
-    "https://frank.test",
+    "https://meina.test",
     async (message) => {
       delivered = message;
     },
@@ -49,7 +49,7 @@ async function claimEmailFor(
 }
 
 function linkFrom(message: TransactionalEmail, route: "verify" | "login"): string {
-  const match = message.text.match(new RegExp(`https://frank\\.test/${route}#token=[^\\s]+`));
+  const match = message.text.match(new RegExp(`https://meina\\.test/${route}#token=[^\\s]+`));
   if (!match) throw new Error(`${route} link was not present in email`);
   return match[0];
 }
@@ -59,7 +59,7 @@ async function consumeLink(url: string): Promise<{ response: Response; cookie: s
   const token = new URLSearchParams(parsed.hash.slice(1)).get("token");
   const isClaim = parsed.pathname === "/verify";
   const response = await exports.default.fetch(
-    isClaim ? "https://frank.test/v1/claim-sessions" : "https://frank.test/v1/login-sessions",
+    isClaim ? "https://meina.test/v1/claim-sessions" : "https://meina.test/v1/login-sessions",
     {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -68,7 +68,7 @@ async function consumeLink(url: string): Promise<{ response: Response; cookie: s
   );
   expect(response.status).toBe(200);
   const cookie = response.headers.get("set-cookie")?.split(";", 1)[0];
-  expect(cookie).toMatch(/^frank_session=/);
+  expect(cookie).toMatch(/^meina_session=/);
   return { response, cookie: cookie! };
 }
 
@@ -77,7 +77,7 @@ async function createTodo(
   text: string,
 ): Promise<{ id: number }> {
   const response = await exports.default.fetch(
-    `https://frank.test/v1/workspaces/${workspace.workspace.id}/entries`,
+    `https://meina.test/v1/workspaces/${workspace.workspace.id}/entries`,
     {
       method: "POST",
       headers: {
@@ -93,13 +93,13 @@ async function createTodo(
   return { id: body.entry.id };
 }
 
-describe("Frank Cloud agent loop-closing and share links", () => {
+describe("Meina agent loop-closing and share links", () => {
   it("lets an agent close a todo it opened via the bearer-token close route", async () => {
     const workspace = await bootstrap("agent-close");
     const todo = await createTodo(workspace, "agent-closable todo");
 
     const close = await exports.default.fetch(
-      `https://frank.test/v1/workspaces/${workspace.workspace.id}/entries/${todo.id}/close`,
+      `https://meina.test/v1/workspaces/${workspace.workspace.id}/entries/${todo.id}/close`,
       {
         method: "PATCH",
         headers: { authorization: `Bearer ${workspace.agentCredential.token}` },
@@ -121,7 +121,7 @@ describe("Frank Cloud agent loop-closing and share links", () => {
     // credential — the point is that close authority is workspace-scoped, not
     // tied to the opener's identity.
     const close = await exports.default.fetch(
-      `https://frank.test/v1/workspaces/${workspace.workspace.id}/entries/${todo.id}/close`,
+      `https://meina.test/v1/workspaces/${workspace.workspace.id}/entries/${todo.id}/close`,
       {
         method: "PATCH",
         headers: { authorization: `Bearer ${workspace.agentCredential.token}` },
@@ -140,22 +140,22 @@ describe("Frank Cloud agent loop-closing and share links", () => {
 
     // Owner creates a share token.
     const create = await exports.default.fetch(
-      `https://frank.test/v1/workspaces/${workspace.workspace.id}/share`,
+      `https://meina.test/v1/workspaces/${workspace.workspace.id}/share`,
       {
         method: "POST",
-        headers: { cookie, origin: "https://frank.test" },
+        headers: { cookie, origin: "https://meina.test" },
       },
     );
     expect(create.status).toBe(200);
     const createBody = (await create.json()) as {
       share: { id: string; url: string; prefix: string };
     };
-    expect(createBody.share.url).toMatch(/^https:\/\/frank\.test\/s\/frank_share_/);
+    expect(createBody.share.url).toMatch(/^https:\/\/meina\.test\/s\/meina_share_/);
 
     // Owner can list active share tokens (prefix + expiry) — regression guard
     // for the token_prefix column that the list endpoint reads.
     const list = await exports.default.fetch(
-      `https://frank.test/v1/workspaces/${workspace.workspace.id}/share`,
+      `https://meina.test/v1/workspaces/${workspace.workspace.id}/share`,
       { headers: { cookie } },
     );
     expect(list.status).toBe(200);
@@ -170,7 +170,7 @@ describe("Frank Cloud agent loop-closing and share links", () => {
     const shareUrl = new URL(createBody.share.url);
     const shareToken = shareUrl.pathname.split("/").pop()!;
     const view = await exports.default.fetch(
-      `https://frank.test/s/${shareToken}`,
+      `https://meina.test/s/${shareToken}`,
     );
     expect(view.status).toBe(200);
     const viewHtml = await view.text();
@@ -187,23 +187,23 @@ describe("Frank Cloud agent loop-closing and share links", () => {
     // the same-origin check, matching the existing human close route).
     const todo = await createTodo(workspace, "shared-view todo");
     const closeAttempt = await exports.default.fetch(
-      `https://frank.test/v1/workspaces/${workspace.workspace.id}/entries/${todo.id}/close`,
+      `https://meina.test/v1/workspaces/${workspace.workspace.id}/entries/${todo.id}/close`,
       { method: "PATCH" },
     );
     expect(closeAttempt.status).toBe(403);
 
     // Owner revokes the share token; the link dies immediately.
     const revoke = await exports.default.fetch(
-      `https://frank.test/v1/workspaces/${workspace.workspace.id}/share/${createBody.share.id}/revoke`,
+      `https://meina.test/v1/workspaces/${workspace.workspace.id}/share/${createBody.share.id}/revoke`,
       {
         method: "POST",
-        headers: { cookie, origin: "https://frank.test" },
+        headers: { cookie, origin: "https://meina.test" },
       },
     );
     expect(revoke.status).toBe(200);
 
     const afterRevoke = await exports.default.fetch(
-      `https://frank.test/s/${shareToken}`,
+      `https://meina.test/s/${shareToken}`,
     );
     expect(afterRevoke.status).toBe(401);
   });
@@ -214,7 +214,7 @@ describe("Frank Cloud agent loop-closing and share links", () => {
     // No session -> 403 (same-origin check runs first, matching the existing
     // human close route convention).
     const noSession = await exports.default.fetch(
-      `https://frank.test/v1/workspaces/${workspace.workspace.id}/share`,
+      `https://meina.test/v1/workspaces/${workspace.workspace.id}/share`,
       { method: "POST" },
     );
     expect(noSession.status).toBe(403);
@@ -223,7 +223,7 @@ describe("Frank Cloud agent loop-closing and share links", () => {
     const email = await claimEmailFor(workspace, `owner-${crypto.randomUUID()}@example.com`);
     const cookie = (await consumeLink(linkFrom(email, "verify"))).cookie;
     const crossOrigin = await exports.default.fetch(
-      `https://frank.test/v1/workspaces/${workspace.workspace.id}/share`,
+      `https://meina.test/v1/workspaces/${workspace.workspace.id}/share`,
       {
         method: "POST",
         headers: { cookie, origin: "https://attacker.example" },

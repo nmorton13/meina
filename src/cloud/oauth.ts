@@ -157,7 +157,7 @@ function consentHtml(body: string): string {
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Connect an app to Meina</title>
-    <link rel="stylesheet" href="/assets/frank.css">
+    <link rel="stylesheet" href="/assets/meina.css">
   </head>
   <body class="admin-page cloud-workspace claim-workspace">
     <main class="admin-shell">
