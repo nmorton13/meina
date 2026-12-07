@@ -2,7 +2,7 @@
 
 **M**anaged **E**xecution, **I**ssues & **N**ext **A**ctions
 
-[![Test](https://github.com/nmorton13/frank/actions/workflows/test.yml/badge.svg)](https://github.com/nmorton13/frank/actions/workflows/test.yml)
+[![Test](https://github.com/nmorton13/meina/actions/workflows/test.yml/badge.svg)](https://github.com/nmorton13/meina/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 Meina is a small, agent-first work log for keeping notes, todos, and project history in one place—and sharing a read-only view when useful.
