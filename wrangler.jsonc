@@ -1,17 +1,26 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
+  // Worker name predates "Meina". Never rename it: workspace Durable Objects
+  // are tied to it, and a renamed Worker starts with empty storage.
   "name": "frank-cloud",
   "main": "src/cloud/index.ts",
   "compatibility_date": "2026-08-07",
-  "compatibility_flags": ["nodejs_compat"],
+  // global_fetch_strictly_public: the OAuth provider fetches Client ID Metadata
+  // Documents from client URLs and must only reach the public internet.
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "workers_dev": false,
+  // A Workers Custom Domain (wrangler deploy attaches it and creates the DNS
+  // record and certificate). The bare frankagent.dev was retired 2026-12-06.
+  "routes": [
+    { "pattern": "meina.frankagent.dev", "custom_domain": true }
+  ],
   "observability": {
     "enabled": true,
     "head_sampling_rate": 0.01
   },
   "vars": {
     "BOOTSTRAP_QUOTA_PER_HOUR": "10",
-    "BOOTSTRAP_PUBLIC_QUOTA_PER_HOUR": "5",
+    "BOOTSTRAP_PUBLIC_QUOTA_PER_HOUR": "0",
     "BOOTSTRAP_TOTAL_CEILING": "20",
     "BOOTSTRAP_CLIENT_CEILING": "5",
     "BOOTSTRAP_PUBLIC_TOTAL_CEILING": "80",
@@ -40,7 +49,12 @@
     "DELETED_WORKSPACE_RETENTION_DAYS": "30",
     "EMAIL_ENABLED": "true",
     "EMAIL_FROM": "no-reply@frankagent.dev",
-    "APP_ORIGIN": "https://frankagent.dev"
+    "APP_ORIGIN": "https://meina.frankagent.dev",
+    // Owner-only deployment: dashboard, claim and login require Cloudflare Access
+    // (secrets ACCESS_TEAM_DOMAIN, ACCESS_AUD, ACCESS_ALLOWED_EMAILS). Agent,
+    // share-link, setup-link and MCP routes are unaffected. See
+    // docs/cloud-security-operations.md.
+    "ACCESS_REQUIRED": "true"
   },
   "send_email": [
     {
@@ -59,6 +73,14 @@
       "database_name": "frank-cloud-directory",
       "database_id": "9670762a-4ce3-4e5a-9bc8-8eb8d420d945",
       "migrations_dir": "migrations"
+    }
+  ],
+  "kv_namespaces": [
+    {
+      // MCP OAuth clients, grants and tokens (@cloudflare/workers-oauth-provider).
+      // Namespace title: meina-oauth (not frank-memory's OAUTH_KV).
+      "binding": "OAUTH_KV",
+      "id": "e649eb3848a94ee4be8fdda480af7422"
     }
   ],
   "durable_objects": {

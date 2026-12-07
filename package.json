@@ -1,14 +1,12 @@
 {
-  "name": "frank",
+  "name": "meina",
   "version": "0.1.0",
-  "description": "Frank Cloud: a hosted, agent-first work log on Cloudflare Workers",
+  "description": "Meina (Managed Execution, Issues & Next Actions): a hosted, agent-first work log on Cloudflare Workers",
   "type": "commonjs",
   "files": [
     "src/cloud/",
     "migrations/",
     "public/",
-    "skills/frank-cloud/",
-    "scripts/",
     "docs/",
     "!docs/plans/",
     "wrangler.jsonc",
@@ -21,11 +19,9 @@
   ],
   "scripts": {
     "dev:cloud": "wrangler dev --local",
-    "test": "npm run test:cloud && npm run test:dom && npm run test:helper && npm run test:skill-sync",
+    "test": "npm run test:cloud && npm run test:dom",
     "test:cloud": "vitest run",
     "test:dom": "vitest run --config vitest.dom.config.mts",
-    "test:helper": "node tests/frank-cloud-helper.test.js",
-    "test:skill-sync": "node scripts/sync-skill.js check",
     "typecheck": "tsc --noEmit",
     "cf:types": "wrangler types",
     "cf:check": "wrangler deploy --dry-run --outdir .tmp/worker-build"
@@ -39,13 +35,20 @@
     "@types/node": "^26.2.0",
     "jsdom": "^30.1.1",
     "typescript": "^7.0.2",
-    "vitest": "^4.1.11",
+    "vitest": "^4.1.12",
     "wrangler": "^4.147.0"
   },
   "overrides": {
     "@cloudflare/vitest-pool-workers": {
       "wrangler": "4.147.0",
       "miniflare": "5.20261001.0-alpha"
-    }
+    },
+    "sharp": "0.35.5"
+  },
+  "dependencies": {
+    "@cloudflare/workers-oauth-provider": "1.4.0",
+    "@modelcontextprotocol/server": "2.4.0",
+    "jose": "6.2.12",
+    "zod": "4.6.7"
   }
 }

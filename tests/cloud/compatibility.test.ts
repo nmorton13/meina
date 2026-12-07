@@ -1,7 +1,7 @@
 import { env, exports } from "cloudflare:workers";
 import { runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import fixture from "../fixtures/frank-compatibility.json";
+import fixture from "../fixtures/meina-compatibility.json";
 import { requestClaimVerification } from "../../src/cloud/directory";
 import type { TransactionalEmail } from "../../src/cloud/email";
 import { hashText } from "../../src/cloud/tokens";
@@ -28,7 +28,7 @@ type Entry = {
 const BOOTSTRAP_TOKEN = "test-bootstrap-token-for-tests-only";
 
 async function bootstrap(): Promise<Bootstrap> {
-  const response = await exports.default.fetch("https://frank.test/v1/workspaces", {
+  const response = await exports.default.fetch("https://meina.test/v1/workspaces", {
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -59,14 +59,14 @@ async function claim(workspace: { claim: { token: string } }): Promise<string> {
     env,
     workspace.claim.token,
     "compatibility@example.com",
-    "https://frank.test",
+    "https://meina.test",
     async (delivered) => {
       message = delivered;
     },
   );
   const token = message?.text.match(/\/verify#token=([^\s]+)/)?.[1];
   if (!token) throw new Error("Verification link missing");
-  const verification = await exports.default.fetch("https://frank.test/v1/claim-sessions", {
+  const verification = await exports.default.fetch("https://meina.test/v1/claim-sessions", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ verificationToken: decodeURIComponent(token) }),
@@ -79,18 +79,18 @@ async function claim(workspace: { claim: { token: string } }): Promise<string> {
 
 async function getJson<T>(workspace: Bootstrap, route: string): Promise<T> {
   const response = await exports.default.fetch(
-    `https://frank.test/v1/workspaces/${workspace.workspace.id}${route}`,
+    `https://meina.test/v1/workspaces/${workspace.workspace.id}${route}`,
     { headers: agentHeaders(workspace) },
   );
   expect(response.status).toBe(200);
   return (await response.json()) as T;
 }
 
-describe("Frank Cloud portable compatibility fixtures", () => {
+describe("Meina portable compatibility fixtures", () => {
   it("requires idempotency keys before entry or project mutation", async () => {
     const workspace = await bootstrap();
-    const entryUrl = `https://frank.test/v1/workspaces/${workspace.workspace.id}/entries`;
-    const projectUrl = `https://frank.test/v1/workspaces/${workspace.workspace.id}/projects`;
+    const entryUrl = `https://meina.test/v1/workspaces/${workspace.workspace.id}/entries`;
+    const projectUrl = `https://meina.test/v1/workspaces/${workspace.workspace.id}/projects`;
     const authorization = `Bearer ${workspace.agentCredential.token}`;
 
     for (const idempotencyValue of [undefined, "   "]) {
@@ -180,7 +180,7 @@ describe("Frank Cloud portable compatibility fixtures", () => {
     });
 
     const replay = await exports.default.fetch(
-      `https://frank.test/v1/workspaces/${workspace.workspace.id}/entries`,
+      `https://meina.test/v1/workspaces/${workspace.workspace.id}/entries`,
       {
         method: "POST",
         headers: agentHeaders(workspace, "phase-1-pending-retry"),
@@ -235,7 +235,7 @@ describe("Frank Cloud portable compatibility fixtures", () => {
       "/summary?date=2026-01-15",
     );
     expect(januaryFifteenth.body).toContain(
-      "No Frank entries were captured for this date.",
+      "No Meina entries were captured for this date.",
     );
     const summaryCount = await runInDurableObject(stub, (_instance, state) =>
       state.storage.sql
@@ -249,7 +249,7 @@ describe("Frank Cloud portable compatibility fixtures", () => {
     const workspace = await bootstrap();
     const projectRequest = { name: fixture.project.name, aliases: fixture.project.aliases };
     const projectResponse = await exports.default.fetch(
-      `https://frank.test/v1/workspaces/${workspace.workspace.id}/projects`,
+      `https://meina.test/v1/workspaces/${workspace.workspace.id}/projects`,
       {
         method: "POST",
         headers: agentHeaders(workspace, "fixture-project"),
@@ -269,7 +269,7 @@ describe("Frank Cloud portable compatibility fixtures", () => {
       expect.arrayContaining(fixture.project.aliases),
     );
     const projectReplay = await exports.default.fetch(
-      `https://frank.test/v1/workspaces/${workspace.workspace.id}/projects`,
+      `https://meina.test/v1/workspaces/${workspace.workspace.id}/projects`,
       {
         method: "POST",
         headers: agentHeaders(workspace, "fixture-project"),
@@ -285,7 +285,7 @@ describe("Frank Cloud portable compatibility fixtures", () => {
     const entries = new Map<string, Entry>();
     for (const item of fixture.entries) {
       const response = await exports.default.fetch(
-        `https://frank.test/v1/workspaces/${workspace.workspace.id}/entries`,
+        `https://meina.test/v1/workspaces/${workspace.workspace.id}/entries`,
         {
           method: "POST",
           headers: agentHeaders(workspace, `fixture-entry-${item.key}`),
@@ -407,18 +407,18 @@ describe("Frank Cloud portable compatibility fixtures", () => {
     const cookie = await claim(workspace);
     for (const key of fixture.expected.openLoopKeys) {
       const response = await exports.default.fetch(
-        `https://frank.test/v1/workspaces/${workspace.workspace.id}/entries/${entries.get(key)!.id}/close`,
+        `https://meina.test/v1/workspaces/${workspace.workspace.id}/entries/${entries.get(key)!.id}/close`,
         {
           method: "PATCH",
-          headers: { cookie, origin: "https://frank.test" },
+          headers: { cookie, origin: "https://meina.test" },
         },
       );
       expect(response.status).toBe(200);
       await expect(response.json()).resolves.toMatchObject({ entry: { status: "closed" } });
     }
     const repeatedClose = await exports.default.fetch(
-      `https://frank.test/v1/workspaces/${workspace.workspace.id}/entries/${entries.get("todo")!.id}/close`,
-      { method: "PATCH", headers: { cookie, origin: "https://frank.test" } },
+      `https://meina.test/v1/workspaces/${workspace.workspace.id}/entries/${entries.get("todo")!.id}/close`,
+      { method: "PATCH", headers: { cookie, origin: "https://meina.test" } },
     );
     expect(repeatedClose.status).toBe(200);
 
@@ -450,17 +450,17 @@ describe("Frank Cloud portable compatibility fixtures", () => {
     expect(headingOffsets).toEqual([...headingOffsets].sort((a, b) => a - b));
     expect(summary.body).toBe(fixture.expected.summaryBody.replace("{{date}}", summary.date));
     const yesterday = await getJson<{ body: string }>(workspace, "/summary?date=yesterday");
-    expect(yesterday.body).toContain("No Frank entries were captured for this date.");
+    expect(yesterday.body).toContain("No Meina entries were captured for this date.");
 
     const isolated = await bootstrap();
     const crossWorkspaceRead = await exports.default.fetch(
-      `https://frank.test/v1/workspaces/${isolated.workspace.id}/status`,
+      `https://meina.test/v1/workspaces/${isolated.workspace.id}/status`,
       { headers: agentHeaders(workspace) },
     );
     expect(crossWorkspaceRead.status).toBe(401);
 
     const exportResponse = await exports.default.fetch(
-      `https://frank.test/v1/workspaces/${workspace.workspace.id}/export`,
+      `https://meina.test/v1/workspaces/${workspace.workspace.id}/export`,
       { headers: { cookie } },
     );
     const exported = (await exportResponse.json()) as {

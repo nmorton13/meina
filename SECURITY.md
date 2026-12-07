@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Frank is currently maintained on the latest revision of the `main` branch. Security fixes are not backported to older revisions.
+Meina is currently maintained on the latest revision of the `main` branch. Security fixes are not backported to older revisions.
 
 ## Reporting a vulnerability
 

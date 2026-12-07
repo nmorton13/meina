@@ -12,7 +12,7 @@ interface BootstrapBody {
 const BOOTSTRAP_TOKEN = "test-bootstrap-token-for-tests-only";
 
 async function bootstrap(label: string): Promise<BootstrapBody> {
-  const response = await exports.default.fetch("https://frank.test/v1/workspaces", {
+  const response = await exports.default.fetch("https://meina.test/v1/workspaces", {
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -39,7 +39,7 @@ async function claimEmailFor(
     env,
     workspace.claim.token,
     email,
-    "https://frank.test",
+    "https://meina.test",
     async (message) => {
       delivered = message;
     },
@@ -49,7 +49,7 @@ async function claimEmailFor(
 }
 
 function linkFrom(message: TransactionalEmail, route: "verify" | "login"): string {
-  const match = message.text.match(new RegExp(`https://frank\\.test/${route}#token=[^\\s]+`));
+  const match = message.text.match(new RegExp(`https://meina\\.test/${route}#token=[^\\s]+`));
   if (!match) throw new Error(`${route} link was not present in email`);
   return match[0];
 }
@@ -59,7 +59,7 @@ async function consumeLink(url: string): Promise<{ response: Response; cookie: s
   const token = new URLSearchParams(parsed.hash.slice(1)).get("token");
   const isClaim = parsed.pathname === "/verify";
   const response = await exports.default.fetch(
-    isClaim ? "https://frank.test/v1/claim-sessions" : "https://frank.test/v1/login-sessions",
+    isClaim ? "https://meina.test/v1/claim-sessions" : "https://meina.test/v1/login-sessions",
     {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -68,7 +68,7 @@ async function consumeLink(url: string): Promise<{ response: Response; cookie: s
   );
   expect(response.status).toBe(200);
   const cookie = response.headers.get("set-cookie")?.split(";", 1)[0];
-  expect(cookie).toMatch(/^frank_session=/);
+  expect(cookie).toMatch(/^meina_session=/);
   return { response, cookie: cookie! };
 }
 
@@ -86,10 +86,10 @@ interface ProvisionBody {
 
 async function mintAgent(workspace: BootstrapBody, cookie: string, label: string): Promise<ProvisionBody> {
   const response = await exports.default.fetch(
-    `https://frank.test/v1/workspaces/${workspace.workspace.id}/agent-credentials`,
+    `https://meina.test/v1/workspaces/${workspace.workspace.id}/agent-credentials`,
     {
       method: "POST",
-      headers: { cookie, origin: "https://frank.test", "content-type": "application/json" },
+      headers: { cookie, origin: "https://meina.test", "content-type": "application/json" },
       body: JSON.stringify({ label }),
     },
   );
@@ -97,14 +97,14 @@ async function mintAgent(workspace: BootstrapBody, cookie: string, label: string
   return (await response.json()) as ProvisionBody;
 }
 
-describe("Frank Cloud multi-agent provisioning", () => {
+describe("Meina multi-agent provisioning", () => {
   it("lets an owner mint a credential and an agent redeem the setup link once", async () => {
     const workspace = await bootstrap("multi-agent-mint");
     const cookie = await ownerSession(workspace);
 
     const minted = await mintAgent(workspace, cookie, "claude");
     expect(minted.provision.credential.label).toBe("claude");
-    expect(minted.provision.setup.url).toMatch(/^https:\/\/frank\.test\/a\/frank_setup_/);
+    expect(minted.provision.setup.url).toMatch(/^https:\/\/meina\.test\/a\/meina_setup_/);
 
     // An agent (no session) redeems the link once.
     const redeem = await exports.default.fetch(minted.provision.setup.url, {
@@ -119,15 +119,15 @@ describe("Frank Cloud multi-agent provisioning", () => {
       label: string;
       scopes: string[];
     };
-    expect(body.base).toBe("https://frank.test");
+    expect(body.base).toBe("https://meina.test");
     expect(body.workspaceId).toBe(workspace.workspace.id);
     expect(body.label).toBe("claude");
-    expect(body.token).toMatch(/^frank_agent_/);
+    expect(body.token).toMatch(/^meina_agent_/);
     expect(body.scopes).toEqual(["read", "write"]);
 
     // The redeemed token is a working write credential (not a placeholder).
     const write = await exports.default.fetch(
-      `https://frank.test/v1/workspaces/${workspace.workspace.id}/entries`,
+      `https://meina.test/v1/workspaces/${workspace.workspace.id}/entries`,
       {
         method: "POST",
         headers: {
@@ -151,7 +151,7 @@ describe("Frank Cloud multi-agent provisioning", () => {
     const workspace = await bootstrap("multi-agent-setup-bearer");
     const cookie = await ownerSession(workspace);
     const minted = await mintAgent(workspace, cookie, "codex");
-    const entries = `https://frank.test/v1/workspaces/${workspace.workspace.id}/entries`;
+    const entries = `https://meina.test/v1/workspaces/${workspace.workspace.id}/entries`;
     const asSetupToken = { authorization: `Bearer ${minted.provision.setup.token}` };
 
     const read = await exports.default.fetch(entries, { headers: asSetupToken });
@@ -181,7 +181,7 @@ describe("Frank Cloud multi-agent provisioning", () => {
     const b = await mintAgent(workspace, cookie, "beta");
 
     const list = await exports.default.fetch(
-      `https://frank.test/v1/workspaces/${workspace.workspace.id}/agent-credentials`,
+      `https://meina.test/v1/workspaces/${workspace.workspace.id}/agent-credentials`,
       { headers: { cookie } },
     );
     expect(list.status).toBe(200);
@@ -198,13 +198,13 @@ describe("Frank Cloud multi-agent provisioning", () => {
 
     // Revoke beta.
     const revoke = await exports.default.fetch(
-      `https://frank.test/v1/workspaces/${workspace.workspace.id}/agent-credentials/${b.provision.credential.id}/revoke`,
-      { method: "POST", headers: { cookie, origin: "https://frank.test" } },
+      `https://meina.test/v1/workspaces/${workspace.workspace.id}/agent-credentials/${b.provision.credential.id}/revoke`,
+      { method: "POST", headers: { cookie, origin: "https://meina.test" } },
     );
     expect(revoke.status).toBe(200);
 
     const after = await exports.default.fetch(
-      `https://frank.test/v1/workspaces/${workspace.workspace.id}/agent-credentials`,
+      `https://meina.test/v1/workspaces/${workspace.workspace.id}/agent-credentials`,
       { headers: { cookie } },
     );
     const afterBody = (await after.json()) as { credentials: Array<{ label: string; status: string }> };
@@ -225,7 +225,7 @@ describe("Frank Cloud multi-agent provisioning", () => {
 
     // No session -> 403 (same-origin check runs first, matching share routes).
     const noSession = await exports.default.fetch(
-      `https://frank.test/v1/workspaces/${workspace.workspace.id}/agent-credentials`,
+      `https://meina.test/v1/workspaces/${workspace.workspace.id}/agent-credentials`,
       { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ label: "x" }) },
     );
     expect(noSession.status).toBe(403);
@@ -235,10 +235,10 @@ describe("Frank Cloud multi-agent provisioning", () => {
 
     // Duplicate active label -> 409.
     const dup = await exports.default.fetch(
-      `https://frank.test/v1/workspaces/${workspace.workspace.id}/agent-credentials`,
+      `https://meina.test/v1/workspaces/${workspace.workspace.id}/agent-credentials`,
       {
         method: "POST",
-        headers: { cookie, origin: "https://frank.test", "content-type": "application/json" },
+        headers: { cookie, origin: "https://meina.test", "content-type": "application/json" },
         body: JSON.stringify({ label: "dup" }),
       },
     );
@@ -246,10 +246,10 @@ describe("Frank Cloud multi-agent provisioning", () => {
 
     // Invalid label -> 400.
     const bad = await exports.default.fetch(
-      `https://frank.test/v1/workspaces/${workspace.workspace.id}/agent-credentials`,
+      `https://meina.test/v1/workspaces/${workspace.workspace.id}/agent-credentials`,
       {
         method: "POST",
-        headers: { cookie, origin: "https://frank.test", "content-type": "application/json" },
+        headers: { cookie, origin: "https://meina.test", "content-type": "application/json" },
         body: JSON.stringify({ label: "Bad Label/with slash" }),
       },
     );

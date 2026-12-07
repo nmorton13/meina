@@ -48,7 +48,9 @@ export default defineConfig({
             DELETED_WORKSPACE_RETENTION_DAYS: "30",
             EMAIL_ENABLED: "true",
             EMAIL_FROM: "no-reply@frankagent.dev",
-            APP_ORIGIN: "https://frank.test",
+            APP_ORIGIN: "https://meina.test",
+            // The Access gate has its own tests (tests/cloud/access.test.ts).
+            ACCESS_REQUIRED: "false",
           },
         },
       };

@@ -28,7 +28,7 @@ async function bootstrap(label: string, operator = true): Promise<Bootstrap> {
     "idempotency-key": `security-${label}-${crypto.randomUUID()}`,
   };
   if (operator) headers["bootstrap-token"] = OPERATOR_TOKEN;
-  const response = await exports.default.fetch("https://frank.test/v1/workspaces", {
+  const response = await exports.default.fetch("https://meina.test/v1/workspaces", {
     method: "POST",
     headers,
     body: JSON.stringify({ agentLabel: label }),
@@ -39,7 +39,7 @@ async function bootstrap(label: string, operator = true): Promise<Bootstrap> {
 
 async function verificationToken(workspace: Bootstrap, email: string): Promise<string> {
   let delivered: TransactionalEmail | undefined;
-  await requestClaimVerification(env, workspace.claim.token, email, "https://frank.test", async (message) => {
+  await requestClaimVerification(env, workspace.claim.token, email, "https://meina.test", async (message) => {
     delivered = message;
   });
   const encoded = delivered?.text.match(/\/verify#token=([^\s]+)/)?.[1];
@@ -49,7 +49,7 @@ async function verificationToken(workspace: Bootstrap, email: string): Promise<s
 
 async function redeemClaim(workspace: Bootstrap, email: string): Promise<string> {
   const token = await verificationToken(workspace, email);
-  const response = await exports.default.fetch("https://frank.test/v1/claim-sessions", {
+  const response = await exports.default.fetch("https://meina.test/v1/claim-sessions", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ verificationToken: token }),
@@ -60,7 +60,7 @@ async function redeemClaim(workspace: Bootstrap, email: string): Promise<string>
   return cookie;
 }
 
-describe("Frank Cloud security regressions", () => {
+describe("Meina security regressions", () => {
   it("redeems only hashed opaque capabilities and rejects database row IDs", async () => {
     const workspace = await bootstrap("hashed-redemption");
     await expect(
@@ -68,7 +68,7 @@ describe("Frank Cloud security regressions", () => {
         env,
         workspace.claim.id,
         "id-rejected@example.com",
-        "https://frank.test",
+        "https://meina.test",
         async () => {},
       ),
     ).rejects.toMatchObject({ status: 410 });
@@ -77,14 +77,14 @@ describe("Frank Cloud security regressions", () => {
     const auth = await env.DIRECTORY.prepare(
       "SELECT id FROM auth_tokens WHERE workspace_id = ? AND purpose = 'claim'",
     ).bind(workspace.workspace.id).first<{ id: string }>();
-    const rejected = await exports.default.fetch("https://frank.test/v1/claim-sessions", {
+    const rejected = await exports.default.fetch("https://meina.test/v1/claim-sessions", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ verificationToken: auth!.id }),
     });
     expect(rejected.status).toBe(410);
 
-    const accepted = await exports.default.fetch("https://frank.test/v1/claim-sessions", {
+    const accepted = await exports.default.fetch("https://meina.test/v1/claim-sessions", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ verificationToken: token }),
@@ -96,8 +96,8 @@ describe("Frank Cloud security regressions", () => {
     const workspace = await bootstrap("fragment-flow");
     expect(workspace.claim.url).toContain("/claim#token=");
     expect(workspace.claim.url).not.toContain("?token=");
-    const claimScript = await exports.default.fetch("https://frank.test/assets/cloud-claim.js");
-    const verifyScript = await exports.default.fetch("https://frank.test/assets/cloud-verify.js");
+    const claimScript = await exports.default.fetch("https://meina.test/assets/cloud-claim.js");
+    const verifyScript = await exports.default.fetch("https://meina.test/assets/cloud-verify.js");
     expect(await claimScript.text()).toContain("history.replaceState");
     expect(await verifyScript.text()).toContain("history.replaceState");
   });
@@ -115,7 +115,7 @@ describe("Frank Cloud security regressions", () => {
     await expect(
       bootstrapWorkspace(limited, {
         agentLabel: "rejected-row",
-        request: new Request("https://frank.test/v1/workspaces", {
+        request: new Request("https://meina.test/v1/workspaces", {
           headers: {
             "idempotency-key": `rejected-${crypto.randomUUID()}`,
           },
@@ -129,7 +129,7 @@ describe("Frank Cloud security regressions", () => {
   });
 
   it("rejects unseen zero-capacity buckets and disables bootstrap", async () => {
-    const request = new Request("https://frank.test/v1/login-links", {
+    const request = new Request("https://meina.test/v1/login-links", {
       headers: { "cf-connecting-ip": `198.51.100.${Math.floor(Math.random() * 200) + 1}` },
     });
     const zeroLogin = { ...env, LOGIN_GLOBAL_CEILING: "0" } as unknown as Env;
@@ -144,7 +144,7 @@ describe("Frank Cloud security regressions", () => {
     await expect(
       bootstrapWorkspace(zeroBootstrap, {
         agentLabel: "disabled",
-        request: new Request("https://frank.test/v1/workspaces", {
+        request: new Request("https://meina.test/v1/workspaces", {
           headers: {
             "bootstrap-token": OPERATOR_TOKEN,
             "idempotency-key": `disabled-${crypto.randomUUID()}`,
@@ -172,7 +172,7 @@ describe("Frank Cloud security regressions", () => {
       await expect(
         bootstrapWorkspace(disabled, {
           agentLabel: `distributed-${index}`,
-          request: new Request("https://frank.test/v1/workspaces", {
+          request: new Request("https://meina.test/v1/workspaces", {
             headers: {
               "cf-connecting-ip": `203.0.113.${index + 1}`,
               "idempotency-key": `distributed-${crypto.randomUUID()}`,
@@ -336,7 +336,7 @@ describe("Frank Cloud security regressions", () => {
       LOGIN_GLOBAL_CEILING: String(Number(current?.count ?? 0) + 1),
       LOGIN_CLIENT_CEILING: "1000000",
     } as unknown as Env;
-    const request = new Request("https://frank.test/v1/login-links", {
+    const request = new Request("https://meina.test/v1/login-links", {
       headers: { "cf-connecting-ip": `192.0.2.${Math.floor(Math.random() * 200) + 1}` },
     });
     expect(await enforcePublicRequestLimit(limited, request, "login")).toBe(true);
@@ -351,7 +351,7 @@ describe("Frank Cloud security regressions", () => {
       WORKSPACE_MINUTE_CEILING: "1000000",
     } as unknown as Env;
     const request = new Request(
-      `https://frank.test/v1/workspaces/${workspace.workspace.id}/entries`,
+      `https://meina.test/v1/workspaces/${workspace.workspace.id}/entries`,
       { headers: { authorization: `Bearer ${workspace.agentCredential.token}` } },
     );
     await expect(requireAgent(limited, request, workspace.workspace.id, "read")).resolves.toBeTruthy();
@@ -372,7 +372,7 @@ describe("Frank Cloud security regressions", () => {
     } as unknown as Env;
     await requireAgent(
       limited,
-      new Request(`https://frank.test/v1/workspaces/${workspace.workspace.id}/entries`, {
+      new Request(`https://meina.test/v1/workspaces/${workspace.workspace.id}/entries`, {
         headers: { authorization: `Bearer ${workspace.agentCredential.token}` },
       }),
       workspace.workspace.id,
@@ -381,7 +381,7 @@ describe("Frank Cloud security regressions", () => {
     await expect(
       requireHuman(
         limited,
-        new Request(`https://frank.test/w/${workspace.workspace.id}`, {
+        new Request(`https://meina.test/w/${workspace.workspace.id}`, {
           headers: { cookie },
         }),
         workspace.workspace.id,
@@ -439,27 +439,35 @@ describe("Frank Cloud security regressions", () => {
     const firstCookie = await redeemClaim(first, `first-${crypto.randomUUID()}@example.com`);
     await redeemClaim(second, `second-${crypto.randomUUID()}@example.com`);
 
-    const cross = await exports.default.fetch(`https://frank.test/w/${second.workspace.id}`, {
+    const cross = await exports.default.fetch(`https://meina.test/w/${second.workspace.id}`, {
       headers: { cookie: firstCookie },
+      redirect: "manual",
     });
-    expect(cross.status).toBe(401);
+    // No workspace data: the dashboard page sends the browser to sign in.
+    expect(cross.status).toBe(303);
+    expect(cross.headers.get("location")).toBe("/login");
+    expect(await cross.text()).toBe("");
 
     const malformed = await exports.default.fetch(
-      `https://frank.test/v1/workspaces/${first.workspace.id}/entries/1/close`,
+      `https://meina.test/v1/workspaces/${first.workspace.id}/entries/1/close`,
       { method: "PATCH", headers: { cookie: firstCookie, origin: "not a valid origin" } },
     );
     expect(malformed.status).toBe(403);
 
-    const logout = await exports.default.fetch("https://frank.test/v1/logout", {
+    const logout = await exports.default.fetch("https://meina.test/v1/logout", {
       method: "POST",
-      headers: { cookie: firstCookie, origin: "https://frank.test" },
+      headers: { cookie: firstCookie, origin: "https://meina.test" },
     });
     expect(logout.status).toBe(200);
     expect(logout.headers.get("set-cookie")).toContain("Max-Age=0");
-    const after = await exports.default.fetch(`https://frank.test/w/${first.workspace.id}`, {
+    const after = await exports.default.fetch(`https://meina.test/w/${first.workspace.id}`, {
       headers: { cookie: firstCookie },
+      redirect: "manual",
     });
-    expect(after.status).toBe(401);
+    // No workspace data: the dashboard page sends the browser to sign in.
+    expect(after.status).toBe(303);
+    expect(after.headers.get("location")).toBe("/login");
+    expect(await after.text()).toBe("");
   });
 
   it("shares recipient email budgets across claim requests", async () => {
@@ -472,10 +480,10 @@ describe("Frank Cloud security regressions", () => {
       EMAIL_GLOBAL_CEILING: "1000000",
     } as unknown as Env;
     await expect(
-      requestClaimVerification(limited, first.claim.token, recipient, "https://frank.test", async () => {}),
+      requestClaimVerification(limited, first.claim.token, recipient, "https://meina.test", async () => {}),
     ).resolves.toBeUndefined();
     await expect(
-      requestClaimVerification(limited, second.claim.token, recipient, "https://frank.test", async () => {}),
+      requestClaimVerification(limited, second.claim.token, recipient, "https://meina.test", async () => {}),
     ).rejects.toMatchObject({ status: 429 });
   });
 
@@ -495,8 +503,8 @@ describe("Frank Cloud security regressions", () => {
     const email = `atomic-${crypto.randomUUID()}@example.com`;
     await redeemClaim(workspace, email);
     await Promise.all([
-      requestLoginLink(env, email, "https://frank.test", async () => {}),
-      requestLoginLink(env, email, "https://frank.test", async () => {}),
+      requestLoginLink(env, email, "https://meina.test", async () => {}),
+      requestLoginLink(env, email, "https://meina.test", async () => {}),
     ]);
     const outstanding = await env.DIRECTORY.prepare(
       "SELECT COUNT(*) AS count FROM auth_tokens WHERE purpose = 'login' AND email_normalized = ? AND used_at IS NULL",
@@ -513,7 +521,7 @@ describe("Frank Cloud security regressions", () => {
     ).bind(email).first<{ count: number }>();
     const ctx = createExecutionContext();
     const response = await worker.fetch(
-      new Request("https://frank.test/v1/login-links", {
+      new Request("https://meina.test/v1/login-links", {
         method: "POST",
         headers: { "content-type": "application/json", "cf-connecting-ip": "192.0.2.222" },
         body: JSON.stringify({ email }),
@@ -549,13 +557,13 @@ describe("Frank Cloud security regressions", () => {
       BOOTSTRAP_CLIENT_CEILING: "1000000",
     } as unknown as Env;
     const { bootstrapWorkspace } = await import("../../src/cloud/directory");
-    const publicRequest = new Request("https://frank.test/v1/workspaces", {
+    const publicRequest = new Request("https://meina.test/v1/workspaces", {
       headers: { "idempotency-key": `public-reserve-${crypto.randomUUID()}` },
     });
     await expect(
       bootstrapWorkspace(limited, { agentLabel: "public-reserve", request: publicRequest }),
     ).rejects.toMatchObject({ status: 429 });
-    const operatorRequest = new Request("https://frank.test/v1/workspaces", {
+    const operatorRequest = new Request("https://meina.test/v1/workspaces", {
       headers: {
         "bootstrap-token": OPERATOR_TOKEN,
         "idempotency-key": `operator-reserve-${crypto.randomUUID()}`,
@@ -706,7 +714,7 @@ describe("Frank Cloud security regressions", () => {
     await expect(
       requireAgent(
         env,
-        new Request(`https://frank.test/v1/workspaces/${workspace.workspace.id}/entries`, {
+        new Request(`https://meina.test/v1/workspaces/${workspace.workspace.id}/entries`, {
           headers: { authorization: `Bearer ${workspace.agentCredential.token}` },
         }),
         workspace.workspace.id,
@@ -762,7 +770,7 @@ describe("Frank Cloud security regressions", () => {
   it("gates the agent full export behind bearer auth and returns untruncated data", async () => {
     const workspace = await bootstrap("full-export-route");
     await exports.default.fetch(
-      `https://frank.test/v1/workspaces/${workspace.workspace.id}/entries`,
+      `https://meina.test/v1/workspaces/${workspace.workspace.id}/entries`,
       {
         method: "POST",
         headers: {
@@ -774,11 +782,11 @@ describe("Frank Cloud security regressions", () => {
       },
     );
     const unauthorized = await exports.default.fetch(
-      `https://frank.test/v1/workspaces/${workspace.workspace.id}/export?full=1`,
+      `https://meina.test/v1/workspaces/${workspace.workspace.id}/export?full=1`,
     );
     expect(unauthorized.status).toBe(401);
     const authorized = await exports.default.fetch(
-      `https://frank.test/v1/workspaces/${workspace.workspace.id}/export?full=1`,
+      `https://meina.test/v1/workspaces/${workspace.workspace.id}/export?full=1`,
       { headers: { authorization: `Bearer ${workspace.agentCredential.token}` } },
     );
     expect(authorized.status).toBe(200);
@@ -788,13 +796,13 @@ describe("Frank Cloud security regressions", () => {
 
   it("applies security headers to HTML, JSON, assets, and redirects", async () => {
     for (const path of ["/", "/health", "/assets/cloud-login.js"]) {
-      const response = await exports.default.fetch(`https://frank.test${path}`);
+      const response = await exports.default.fetch(`https://meina.test${path}`);
       expect(response.headers.get("strict-transport-security")).toContain("max-age=");
       expect(response.headers.get("referrer-policy")).toBe("no-referrer");
       expect(response.headers.get("x-content-type-options")).toBe("nosniff");
       expect(response.headers.get("content-security-policy")).toContain("default-src 'self'");
     }
-    const authScript = await exports.default.fetch("https://frank.test/assets/cloud-login.js");
+    const authScript = await exports.default.fetch("https://meina.test/assets/cloud-login.js");
     expect(authScript.headers.get("cache-control")).toBe("no-cache, must-revalidate");
     const redirect = redirectResponse("/login");
     expect(redirect.headers.get("strict-transport-security")).toContain("max-age=");

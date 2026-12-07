@@ -1,10 +1,10 @@
-# Frank Cloud HTTP API
+# Meina HTTP API
 
-Frank Cloud is a hosted service on Cloudflare Workers. Responses containing private data use `Cache-Control: no-store` and all routes receive the configured security headers.
+Meina (Managed Execution, Issues & Next Actions) is a hosted service on Cloudflare Workers. Responses containing private data use `Cache-Control: no-store` and all routes receive the configured security headers.
 
 ## Bootstrap and capability handling
 
-`POST /v1/workspaces` is public when `BOOTSTRAP_TOKEN` is configured and no `Bootstrap-Token` header is supplied. It requires JSON plus a high-entropy `Idempotency-Key`. A valid `Bootstrap-Token` selects operator provisioning. The response contains a workspace ID, agent credential, and one-time claim capability. An optional `email` field emails the human a one-time claim/verification link (Workers Paid plan required) so they can claim the private dashboard without opening the claim URL; the `claim.url` is still returned as a fallback.
+`POST /v1/workspaces` is public when `BOOTSTRAP_TOKEN` is configured, `BOOTSTRAP_PUBLIC_QUOTA_PER_HOUR` is above `0`, and no `Bootstrap-Token` header is supplied. The hosted `meina.frankagent.dev` deployment sets the public quota to `0`, so only operator bootstrap works there. It requires JSON plus a high-entropy `Idempotency-Key`. A valid `Bootstrap-Token` selects operator provisioning. The response contains a workspace ID, agent credential, and one-time claim capability. An optional `email` field emails the human a one-time claim/verification link (Workers Paid plan required) so they can claim the private dashboard without opening the claim URL; the `claim.url` is still returned as a fallback.
 
 Claim and email magic-link URLs store their capability after `#token=`. URL fragments are not sent in HTTP request targets. The same-origin page script removes the fragment from browser history and exchanges it through JSON POST. Database row IDs are metadata only and cannot redeem a capability.
 
@@ -46,7 +46,7 @@ Summary generation uses a lean projection: `entries[].structuredJson` is `{}` in
 
 ## Human API
 
-The private dashboard and human API require the `frank_session` cookie. Ownership is checked against the requested workspace on every request.
+The private dashboard and human API require the `meina_session` cookie. Ownership is checked against the requested workspace on every request. When `ACCESS_REQUIRED` is `"true"`, they also require a valid Cloudflare Access identity for an allowed email (the `Cf-Access-Jwt-Assertion` header or the `CF_Authorization` cookie), and so do `POST /v1/claims`, `/v1/claim-sessions`, `/v1/login-links`, and `/v1/login-sessions`; without it they return `403`. Agent bearer routes, share links, and setup links never require Access. See [`cloud-security-operations.md`](cloud-security-operations.md#cloudflare-access-owner-only-deployment).
 
 | Method | Route | Purpose |
 | --- | --- | --- |
@@ -71,7 +71,33 @@ A claimed workspace can have many agents writing to it concurrently, each with i
 | `GET` | `/v1/workspaces/{workspaceId}/agent-credentials` | Owner lists credentials `{credentials:[{id,label,prefix,scopes,status,lastUsedAt,createdAt}]}`. Never returns a token. |
 | `GET` | `/a/{setupToken}` | **Public, agent-facing.** Redeem a setup link once → returns `{base,workspaceId,credentialId,token,prefix,label,scopes}`. The write token is never stored; it is derived at redeem. Second redeem (or expired/revoked) → 410. |
 
-Setup links are short-lived (60 minutes) and single-use. The provisioned write credential is long-lived until revoked. Each agent should persist its own `FRANK_PROFILE` (see the skill) so its future helper calls load the right credential — never set it in a shared global shell file.
+Setup links are short-lived (60 minutes) and single-use. The provisioned write credential is long-lived until revoked. Store the token in the script's secret storage; give each script its own credential so the audit trail stays clear.
+
+## MCP server
+
+Apps that speak MCP connect to `https://meina.frankagent.dev/mcp` (streamable HTTP) and sign in with OAuth 2.1: no token or config file. The bearer-token API above is for scripts.
+
+- **Discovery:** `/.well-known/oauth-authorization-server`, and `/.well-known/oauth-protected-resource` (also under `/mcp`). Clients register through `/register` (dynamic client registration) or a Client ID Metadata Document, and exchange codes and refresh tokens at `/token`. PKCE with `S256` is required.
+- **Consent (`/authorize`):** owner-only. With Cloudflare Access required, the approver is the Meina user whose verified email is the Access email; in local dev (`ACCESS_REQUIRED="false"`) it is the user behind the `meina_session` cookie. The owner picks the workspace (one workspace per connection) and can edit the name the app gets in the Agents list (proposed from the client name: `claude-code`, then `claude-code-2`).
+- **Each app is an agent credential** of kind `oauth`, with `read` and `write` scopes. It has no bearer token (bearer auth only accepts kind `token`); entries it writes are attributed to it, and its rate limits and quotas are the ordinary agent ones. `GET …/agent-credentials` returns `kind` and `clientName` for each credential.
+- **Revoking** the credential from the Agents drawer stops the app at once: `/mcp` checks the credential on every request and refresh is refused. The OAuth grant is deleted too.
+- **Tokens:** access tokens last 1 hour, refresh tokens 90 days.
+- **Setup instructions for agents:** `GET /connect` returns markdown that tells an agent how to add the server in its app (Claude Code, claude.ai and the Claude apps, Codex, ChatGPT, Cursor) and what standing instructions to save. It holds no secrets; connecting still needs the owner's approval.
+- **Dashboard:** the **Agents** drawer shows the MCP URL with a copy button, and lists MCP apps (marked *MCP app* with the client name) next to setup-link agents, each with its last-used time. **Disconnect** on an MCP app revokes it.
+
+| Tool | Does |
+| --- | --- |
+| `get_guide` | The entry-type rules (status vs active vs note, when to close loops). |
+| `log_entry` | `POST …/entries`. `type`, `text`, `project`, optional `title`, `tags`, `session_id`; `source` defaults to the app's label. An idempotency key is generated per call; pass `idempotency_key` to make a retry safe. |
+| `close_loop` | `PATCH …/entries/{id}/close`. |
+| `list_open_loops` | `GET …/open`, optionally `?project=`. |
+| `get_status` | `GET …/status`. |
+| `list_entries` | `GET …/entries` with `type`, `project`, `status`, `limit`. |
+| `project_history` | `GET …/projects/{name}/entries`. |
+| `list_projects` | `GET …/projects`, optionally all. |
+| `daily_summary` | `GET …/summary?date=`. |
+
+Project admin (rename, merge, archive), export and credential management are dashboard-only.
 
 ## Share API
 

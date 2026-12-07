@@ -26,11 +26,15 @@ import {
   HttpError,
   jsonResponse,
   objectBody,
+  redirectResponse,
   readJson,
   requireSameOrigin,
   stringField,
   withSecurityHeaders,
 } from "./http";
+import { requireOwnerAccess } from "./access";
+import { connectInstructions } from "./connect";
+import { handleAuthorize, meinaOAuthProvider } from "./oauth";
 import { hashText } from "./tokens";
 import {
   isWorkspaceEntryType,
@@ -45,6 +49,36 @@ import {
 export { Workspace };
 
 const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
+
+// Claim and login routes mint browser sessions and send email, so on an
+// Access-gated deployment they need the Access check before anything else
+// (including the per-client rate limits). Dashboard routes get the same check
+// through requireHuman.
+// Browser pages that move to APP_ORIGIN when a request arrives on one of the
+// LEGACY_ORIGINS (for example after a hostname change). Agent API, setup-link,
+// share-link, MCP, and health routes keep answering on every hostname, so
+// agents configured with an old base URL and already-shared links keep working.
+const OWNER_PAGE_PATTERN = /^\/(?:|w\/[^/]+|claim|verify|login|agent-setup|authorize|connect)$/;
+
+function legacyRedirect(request: Request, url: URL, env: Env): Response | null {
+  if (request.method !== "GET" || !OWNER_PAGE_PATTERN.test(url.pathname)) return null;
+  const appOrigin = String(env.APP_ORIGIN ?? "");
+  if (!appOrigin || url.origin === appOrigin) return null;
+  const legacy = String(env.LEGACY_ORIGINS ?? "")
+    .split(",")
+    .map((origin) => origin.trim().replace(/\/+$/, ""))
+    .filter(Boolean);
+  if (!legacy.includes(url.origin)) return null;
+  // Browsers carry the #token= fragment of claim/login links across redirects.
+  return redirectResponse(`${appOrigin}${url.pathname}${url.search}`, 308);
+}
+
+const OWNER_SESSION_ROUTES = new Set([
+  "/v1/claims",
+  "/v1/claim-sessions",
+  "/v1/login-links",
+  "/v1/login-sessions",
+]);
 
 interface WorkspaceDirectoryRow {
   displayName: string | null;
@@ -199,42 +233,43 @@ async function handle(
 ): Promise<Response> {
   const url = new URL(request.url);
 
+  const moved = legacyRedirect(request, url, env);
+  if (moved) return moved;
+
   if (request.method === "GET" && url.pathname === "/health") {
-    return jsonResponse({ ok: true, service: "frank-cloud" });
+    return jsonResponse({ ok: true, service: "meina" });
+  }
+
+  // MCP app consent (OAuth). Owner-only: Cloudflare Access guards the path,
+  // and handleAuthorize maps the approver to a Meina user.
+  if (url.pathname === "/authorize") {
+    return handleAuthorize(request, env);
   }
 
   if (request.method === "GET" && (url.pathname === "/" || url.pathname === "")) {
-    return htmlResponse(renderLandingPage());
+    return htmlResponse(renderLandingPage(String(env.APP_ORIGIN).replace(/\/+$/, "")));
   }
 
-  if (request.method === "GET" && url.pathname === "/agent-setup") {
-    return htmlResponse(renderAgentSetupPage());
-  }
-
-  // Host the portable agent skill and its helper so an agent can fetch them
-  // directly instead of requiring a manual copy from the repository.
-  const skillAsset = pathMatch(
-    url.pathname,
-    /^\/skills\/frank-cloud\/(SKILL\.md|frank-cloud-post\.sh)$/,
-  );
-  if (request.method === "GET" && skillAsset) {
-    const asset = await env.ASSETS.fetch(
-      new Request(new URL(`/skills/frank-cloud/${skillAsset[1]!}`, url)),
-    );
+  // Markdown an agent reads to connect itself to the MCP server (public).
+  if (request.method === "GET" && url.pathname === "/connect") {
     return withSecurityHeaders(
-      new Response(asset.body, {
-        status: asset.status,
+      new Response(connectInstructions(String(env.APP_ORIGIN).replace(/\/+$/, "")), {
         headers: {
-          "cache-control": "public, max-age=3600",
-          "content-type": skillAsset[1] === "SKILL.md" ? "text/markdown" : "text/x-shellscript",
+          "content-type": "text/markdown; charset=utf-8",
+          "cache-control": "no-store",
+          "x-robots-tag": "noindex",
         },
       }),
     );
   }
 
+  if (request.method === "GET" && url.pathname === "/agent-setup") {
+    return htmlResponse(renderAgentSetupPage(String(env.APP_ORIGIN).replace(/\/+$/, "")));
+  }
+
   const asset = pathMatch(
     url.pathname,
-    /^\/assets\/(frank\.css|cloud-workspace\.js|cloud-claim\.js|cloud-login\.js|cloud-verify\.js)$/,
+    /^\/assets\/(meina\.css|cloud-workspace\.js|cloud-claim\.js|cloud-login\.js|cloud-verify\.js)$/,
   );
   if (request.method === "GET" && asset) {
     const response = await env.ASSETS.fetch(new Request(new URL(`/${asset[1]!}`, url), request));
@@ -292,6 +327,10 @@ async function handle(
       },
       201,
     );
+  }
+
+  if (request.method === "POST" && OWNER_SESSION_ROUTES.has(url.pathname)) {
+    await requireOwnerAccess(env, request);
   }
 
   if (request.method === "POST" && url.pathname === "/v1/claims") {
@@ -552,7 +591,10 @@ async function handle(
     const workspaceId = decodeURIComponent(openRoute[1]!);
     await requireAgent(env, request, workspaceId, "read");
     return jsonResponse(
-      await env.WORKSPACES.getByName(workspaceId).listOpenLoopsPage(100),
+      await env.WORKSPACES.getByName(workspaceId).listOpenLoopsPage(
+        100,
+        url.searchParams.get("project")?.slice(0, 160) || undefined,
+      ),
     );
   }
 
@@ -635,8 +677,16 @@ async function handle(
   if (request.method === "POST" && credentialRoute) {
     requireSameOrigin(request, String(env.APP_ORIGIN));
     const workspaceId = decodeURIComponent(credentialRoute[1]!);
-    await requireHuman(env, request, workspaceId);
-    await revokeAgentCredential(env, workspaceId, decodeURIComponent(credentialRoute[2]!));
+    const human = await requireHuman(env, request, workspaceId);
+    const revoked = await revokeAgentCredential(env, workspaceId, decodeURIComponent(credentialRoute[2]!));
+    if (revoked.kind === "oauth" && revoked.oauthGrantId) {
+      // The credential is already dead (checked on every /mcp call and on
+      // refresh); deleting the grant also drops its tokens. A grant that has
+      // expired or is owned by another user is fine to miss.
+      await env.OAUTH_PROVIDER.revokeGrant(revoked.oauthGrantId, human.userId).catch((error: unknown) => {
+        console.error("OAuth grant revoke failed", error);
+      });
+    }
     return jsonResponse({ revoked: true });
   }
 
@@ -707,7 +757,17 @@ async function handle(
   const workspacePage = pathMatch(url.pathname, /^\/w\/([^/]+)$/);
   if (request.method === "GET" && workspacePage) {
     const workspaceId = decodeURIComponent(workspacePage[1]!);
-    await requireHuman(env, request, workspaceId);
+    try {
+      await requireHuman(env, request, workspaceId);
+    } catch (error) {
+      // A browser without a Meina session (new browser, expired session, or a
+      // new hostname) gets the sign-in page instead of a bare JSON error. The
+      // login page returns to this dashboard after sign-in.
+      if (error instanceof HttpError && error.status === 401) {
+        return redirectResponse("/login", 303);
+      }
+      throw error;
+    }
     const directory = await env.DIRECTORY.prepare(`
       SELECT display_name AS displayName, page_title AS pageTitle
       FROM workspaces WHERE id = ? AND state = 'active'
@@ -836,21 +896,21 @@ async function handle(
   return jsonResponse({ error: "Not found" }, 404);
 }
 
-function renderLandingPage(): string {
+function renderLandingPage(origin: string): string {
   return `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Frank — a work log for you and your agents</title>
-    <link rel="stylesheet" href="/assets/frank.css">
+    <title>Meina — a work log for you and your agents</title>
+    <link rel="stylesheet" href="/assets/meina.css">
   </head>
   <body class="admin-page cloud-workspace claim-workspace">
     <main class="admin-shell">
       <header class="admin-header">
-        <p class="eyebrow">Frank</p>
+        <p class="eyebrow" title="Managed Execution, Issues &amp; Next Actions">Meina · Managed Execution, Issues &amp; Next Actions</p>
         <h1>A work log for you and your agents.</h1>
-        <p>Frank is a small, agent-first work log. Your agents write notes, todos, blockers, and status updates; you review them on a private dashboard and check off open loops when they are done.</p>
+        <p>Meina is a small, agent-first work log. Your agents write notes, todos, blockers, and status updates; you review them on a private dashboard and check off open loops when they are done.</p>
       </header>
       <section class="admin-card">
         <h2>What you get</h2>
@@ -862,16 +922,15 @@ function renderLandingPage(): string {
       </section>
       <section class="admin-card">
         <h2>Get started</h2>
-        <p>Tell your agent:</p>
-        <pre><code>Read @url:\`https://frankagent.dev/skills/frank-cloud/SKILL.md\` and set up Frank for me.</code></pre>
-        <p>The agent reads the hosted skill, bootstraps an unclaimed workspace by calling the public API, and gives you a claim URL. You enter your email to claim the private dashboard.</p>
+        <p>This deployment has a single owner, and public sign-up is off. To connect an agent, add <code>${htmlEscape(origin)}/mcp</code> as a remote MCP server in it (Claude Code, the Claude apps, ChatGPT, Codex, Cursor) and approve it in the browser, or tell the agent: <code>Read ${htmlEscape(origin)}/connect and follow it.</code></p>
+        <p>Want your own Meina? The source is open: run your own deployment from the repository.</p>
         <p>Once it is set up, just tell your agent what to log and which project it belongs to:</p>
         <ul>
-          <li>Log to Frank under the <strong>dragon-ranch</strong> project: I'm teaching the wyverns to fetch.</li>
-          <li>Add a Frank todo to the <strong>pizza-quest</strong> project: find the perfect crust recipe.</li>
-          <li>Log a blocker to Frank under <strong>spaceship</strong>: waiting on the warp core before we can test the jump.</li>
-          <li>Record a Frank decision in the <strong>garden</strong> project: we're going with heirloom tomatoes over hybrids because they taste better.</li>
-          <li>Write a Frank session summary for today's work on the <strong>robot-butler</strong> project.</li>
+          <li>Log to Meina under the <strong>dragon-ranch</strong> project: I'm teaching the wyverns to fetch.</li>
+          <li>Add a Meina todo to the <strong>pizza-quest</strong> project: find the perfect crust recipe.</li>
+          <li>Log a blocker to Meina under <strong>spaceship</strong>: waiting on the warp core before we can test the jump.</li>
+          <li>Record a Meina decision in the <strong>garden</strong> project: we're going with heirloom tomatoes over hybrids because they taste better.</li>
+          <li>Write a Meina session summary for today's work on the <strong>robot-butler</strong> project.</li>
         </ul>
         <p><a href="/login">Sign in →</a> open your claimed workspace dashboard.</p>
         <p><a href="/health">Health →</a> check service status.</p>
@@ -881,48 +940,31 @@ function renderLandingPage(): string {
 </html>`;
 }
 
-function renderAgentSetupPage(): string {
+function renderAgentSetupPage(origin: string): string {
   return `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Frank agent setup</title>
-    <link rel="stylesheet" href="/assets/frank.css">
+    <title>Meina agent setup</title>
+    <link rel="stylesheet" href="/assets/meina.css">
   </head>
   <body class="admin-page cloud-workspace claim-workspace">
     <main class="admin-shell">
       <header class="admin-header">
-        <p class="eyebrow">Frank / agent setup</p>
-        <h1>Connect an agent to Frank.</h1>
-        <p>Frank Cloud is an agent-first work log. To let an agent (Claude Code, Codex, Cursor, Hermes, ...) write to your workspace, install the portable skill below.</p>
+        <p class="eyebrow">Meina / agent setup</p>
+        <h1>Connect an agent to Meina.</h1>
+        <p>Meina is an agent-first work log. Apps that support MCP connect with one URL; scripts use an API token.</p>
       </header>
       <section class="admin-card">
-        <h2>Tell your agent</h2>
-        <pre><code>Read @url:\`https://frankagent.dev/skills/frank-cloud/SKILL.md\` and set up Frank for me.</code></pre>
-        <p>The agent reads the hosted skill, bootstraps an unclaimed workspace via the public API, stores its credential, and gives you a claim URL. Then:</p>
-        <ol>
-          <li>The agent will ask for a workspace label and timezone (defaults are fine).</li>
-          <li>The agent stores its credential and gives you a claim URL.</li>
-          <li>Open the claim URL, enter your email, and claim the private dashboard.</li>
-          <li>Set the three environment variables the skill uses.</li>
-          <li>Run <code>/path/to/frank-cloud-post.sh remote-check</code> to confirm connectivity.</li>
-        </ol>
-        <h2>Manual setup</h2>
-        <p>Fetch the guide and helper from this Worker, or copy them from your repository:</p>
-        <ul>
-          <li><a href="/skills/frank-cloud/SKILL.md">/skills/frank-cloud/SKILL.md</a></li>
-          <li><a href="/skills/frank-cloud/frank-cloud-post.sh">/skills/frank-cloud/frank-cloud-post.sh</a></li>
-        </ul>
-        <h2>Three environment variables</h2>
-        <p>The skill needs three values, created when a workspace is bootstrapped:</p>
-        <pre><code>FRANK_CLOUD_BASE   # your deployment origin
-FRANK_CLOUD_WS     # workspace id (wsp_...)
-FRANK_CLOUD_TOKEN  # agent credential (frank_agent_...)</code></pre>
-        <p>Store the agent credential securely — it is returned only once at bootstrap.</p>
-        <h2>Verify the connection</h2>
-        <p>Run the helper’s connectivity check before writing anything:</p>
-        <pre><code>/path/to/frank-cloud-post.sh remote-check</code></pre>
+        <h2>Apps with MCP</h2>
+        <p>Claude Code, claude.ai and the Claude apps, ChatGPT, Codex and Cursor: add this URL as a remote MCP server, then approve the app in the browser.</p>
+        <pre><code>${htmlEscape(origin)}/mcp</code></pre>
+        <p>Or tell the agent: <code>Read ${htmlEscape(origin)}/connect and follow it.</code> That page has the exact steps for each app.</p>
+        <h2>Scripts</h2>
+        <p>From your dashboard, click <strong>Agents</strong> → <strong>Add agent</strong> to get a single-use setup link. Opening it once returns the token as JSON:</p>
+        <pre><code>{ "base": "${htmlEscape(origin)}", "workspaceId": "wsp_...", "token": "meina_agent_...", ... }</code></pre>
+        <p>Call the HTTP API with <code>Authorization: Bearer &lt;token&gt;</code> and an <code>Idempotency-Key</code> on every write. Store the token securely: it is returned only once.</p>
       </section>
     </main>
   </body>
@@ -935,13 +977,13 @@ function renderClaimPage(): string {
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Claim your Frank workspace</title>
-    <link rel="stylesheet" href="/assets/frank.css">
+    <title>Claim your Meina workspace</title>
+    <link rel="stylesheet" href="/assets/meina.css">
   </head>
   <body class="admin-page cloud-workspace claim-workspace">
     <main class="admin-shell">
       <header class="admin-header">
-        <p class="eyebrow">Frank / workspace claim</p>
+        <p class="eyebrow">Meina / workspace claim</p>
         <h1>Make it yours.</h1>
         <p>Your agent created this workspace. Add your email to claim the private human view.</p>
       </header>
@@ -966,8 +1008,8 @@ function renderVerifyPage(): string {
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Verify your Frank workspace</title>
-    <link rel="stylesheet" href="/assets/frank.css">
+    <title>Verify your Meina workspace</title>
+    <link rel="stylesheet" href="/assets/meina.css">
   </head>
   <body class="admin-page cloud-workspace claim-workspace">
     <main class="admin-shell">
@@ -987,15 +1029,15 @@ function renderLoginPage(): string {
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Sign in to Frank</title>
-    <link rel="stylesheet" href="/assets/frank.css">
+    <title>Sign in to Meina</title>
+    <link rel="stylesheet" href="/assets/meina.css">
   </head>
   <body class="admin-page cloud-workspace claim-workspace">
     <main class="admin-shell">
       <header class="admin-header">
-        <p class="eyebrow">Frank / sign in</p>
+        <p class="eyebrow">Meina / sign in</p>
         <h1>Come back in.</h1>
-        <p>Enter your verified email and Frank will send a one-time link to your private workspace.</p>
+        <p>Enter your verified email and Meina will send a one-time link to your private workspace.</p>
       </header>
       <section class="admin-card">
         <form id="login-form">
@@ -1017,7 +1059,7 @@ function renderWorkspace(
   directory: WorkspaceDirectoryRow,
   projection: WorkspaceStatusProjection,
 ): string {
-  const title = directory.pageTitle || directory.displayName || "Frank";
+  const title = directory.pageTitle || directory.displayName || "Meina";
 
   // Group open loops by project, then by type, with collapsible sections —
   // matching the local dashboard. Each loop keeps its completion checkbox.
@@ -1123,7 +1165,7 @@ function renderWorkspace(
             </li>`,
         )
         .join("")
-    : '<li class="empty">No recent Frank activity.</li>';
+    : '<li class="empty">No recent Meina activity.</li>';
 
   return `<!doctype html>
 <html lang="en">
@@ -1131,7 +1173,7 @@ function renderWorkspace(
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>${htmlEscape(title)}</title>
-    <link rel="stylesheet" href="/assets/frank.css">
+    <link rel="stylesheet" href="/assets/meina.css">
   </head>
   <body class="admin-page cloud-workspace dashboard" data-workspace-id="${htmlEscape(
     workspaceId,
@@ -1141,7 +1183,7 @@ function renderWorkspace(
         <div class="brand">
           <div class="logo" aria-hidden="true"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M14 26h36"/><path d="M22 25c1-8 4-13 10-13s9 5 10 13"/><path d="M18 36c4-3 9-3 14 0 5-3 10-3 14 0"/><circle cx="24" cy="36" r="6"/><circle cx="40" cy="36" r="6"/><path d="M30 36h4"/><path d="M21 49c7 4 15 4 22 0"/></svg></div>
           <div>
-            <div class="kicker">Frank / workspace</div>
+            <div class="kicker">Meina / workspace</div>
             <h1>${htmlEscape(title)}</h1>
             <p class="sub">Review what your agents have recorded. Check off a todo or blocker when it is done.</p>
           </div>
@@ -1176,7 +1218,7 @@ function renderWorkspace(
           </section>
         </div>
       </main>
-      <div class="footer"><span><a href="/skills/frank-cloud/SKILL.md" class="skill-link">Frank agent skill</a> · Auto-refreshes every 30 seconds</span></div>
+      <div class="footer"><span>Meina · Managed Execution, Issues &amp; Next Actions · <a href="/agent-setup" class="skill-link">Connect an agent</a> · Auto-refreshes every 30 seconds</span></div>
     </div>
     <div class="drawer-backdrop" id="drawerBackdrop" hidden></div>
     <aside
@@ -1230,7 +1272,7 @@ function renderSharedWorkspace(
   directory: WorkspaceDirectoryRow,
   projection: WorkspaceStatusProjection,
 ): string {
-  const title = directory.pageTitle || directory.displayName || "Frank";
+  const title = directory.pageTitle || directory.displayName || "Meina";
 
   function groupOpenLoops(entries: WorkspaceEntry[]): string {
     if (!entries.length) return '<li class="empty-state">No open loops. The page is clear.</li>';
@@ -1324,7 +1366,7 @@ function renderSharedWorkspace(
             </li>`,
         )
         .join("")
-    : '<li class="empty">No recent Frank activity.</li>';
+    : '<li class="empty">No recent Meina activity.</li>';
 
   return `<!doctype html>
 <html lang="en">
@@ -1332,7 +1374,7 @@ function renderSharedWorkspace(
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>${htmlEscape(title)}</title>
-    <link rel="stylesheet" href="/assets/frank.css">
+    <link rel="stylesheet" href="/assets/meina.css">
   </head>
   <body class="admin-page cloud-workspace dashboard shared-view" data-workspace-id="${htmlEscape(
     workspaceId,
@@ -1342,7 +1384,7 @@ function renderSharedWorkspace(
         <div class="brand">
           <div class="logo" aria-hidden="true"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M14 26h36"/><path d="M22 25c1-8 4-13 10-13s9 5 10 13"/><path d="M18 36c4-3 9-3 14 0 5-3 10-3 14 0"/><circle cx="24" cy="36" r="6"/><circle cx="40" cy="36" r="6"/><path d="M30 36h4"/><path d="M21 49c7 4 15 4 22 0"/></svg></div>
           <div>
-            <div class="kicker">Frank / shared view</div>
+            <div class="kicker">Meina / shared view</div>
             <h1>${htmlEscape(title)}</h1>
             <p class="sub">Read-only view shared by the workspace owner.</p>
           </div>
@@ -1373,16 +1415,48 @@ function renderSharedWorkspace(
           </section>
         </div>
       </main>
-      <div class="footer"><span>Read-only shared view · no changes can be made from this link</span></div>
+      <div class="footer"><span>Meina · Managed Execution, Issues &amp; Next Actions · Read-only shared view · no changes can be made from this link</span></div>
     </div>
   </body>
 </html>`;
 }
 
+async function appFetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  try {
+    return await handle(request, env, ctx);
+  } catch (error) {
+    if (error instanceof HttpError) {
+      return jsonResponse({ error: error.message }, error.status);
+    }
+    console.error("Unhandled request error", error);
+    return jsonResponse({ error: "Internal server error" }, 500);
+  }
+}
+
 export default {
+  // The OAuth provider serves /token, /register and the discovery documents,
+  // guards /mcp, and passes every other request to appFetch. Legacy-host
+  // redirects run first so an OAuth flow never splits across hostnames.
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     try {
-      return await handle(request, env, ctx);
+      const url = new URL(request.url);
+      const moved = legacyRedirect(request, url, env);
+      if (moved) return moved;
+      // RFC 9728 puts this at /.well-known/oauth-protected-resource/mcp (served
+      // by the provider, which answers 404 for the root form). Some MCP
+      // clients probe the root, so serve the same document there.
+      if (request.method === "GET" && url.pathname === "/.well-known/oauth-protected-resource") {
+        const origin = String(env.APP_ORIGIN).replace(/\/+$/, "");
+        const response = jsonResponse({
+          resource: `${origin}/mcp`,
+          authorization_servers: [origin],
+          bearer_methods_supported: ["header"],
+          resource_name: "Meina work log",
+        });
+        response.headers.set("access-control-allow-origin", "*");
+        return response;
+      }
+      return await meinaOAuthProvider(env, appFetch).fetch(request, env, ctx);
     } catch (error) {
       if (error instanceof HttpError) {
         return jsonResponse({ error: error.message }, error.status);

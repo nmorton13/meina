@@ -468,7 +468,7 @@ export class Workspace extends DurableObject<Env> {
         from.id,
       );
       // Reconcile "active" entries now that both projects share the target:
-      // Frank allows only one open active-right-now entry per canonical project,
+      // Meina allows only one open active-right-now entry per canonical project,
       // so keep the newest and close any older open ones.
       this.ctx.storage.sql.exec(
         `UPDATE entries
@@ -665,15 +665,27 @@ export class Workspace extends DurableObject<Env> {
     return this.listOpenLoopsPage(limit).entries;
   }
 
-  listOpenLoopsPage(limit = 100): WorkspaceEntryPage {
+  listOpenLoopsPage(limit = 100, projectNameOrAlias?: string): WorkspaceEntryPage {
     const safeLimit = clampLimit(limit, 100, 100);
+    const where = ["e.status = 'open'", "e.type IN ('todo', 'blocker')"];
+    const bindings: Array<string | number> = [];
+    if (projectNameOrAlias) {
+      const project = this.findProject(projectNameOrAlias);
+      if (project) {
+        where.push("e.project_id = ?");
+        bindings.push(project.id);
+      } else {
+        where.push("(p.name = ? COLLATE NOCASE OR e.project_raw = ? COLLATE NOCASE)");
+        bindings.push(projectNameOrAlias, projectNameOrAlias);
+      }
+    }
     const rows = this.ctx.storage.sql
       .exec<EntryRow>(`
         ${ENTRY_SELECT}
-        WHERE e.status = 'open' AND e.type IN ('todo', 'blocker')
+        WHERE ${where.join(" AND ")}
         ORDER BY e.created_at DESC, e.id DESC
         LIMIT ?
-      `, safeLimit + 1)
+      `, ...bindings, safeLimit + 1)
       .toArray();
     const bounded = takeJsonWithinBytes(
       rows.slice(0, safeLimit).map(toEntry),
@@ -797,9 +809,9 @@ export class Workspace extends DurableObject<Env> {
       .toArray();
     const open = openRows.slice(0, 50).map(toEntry);
     const byType = (type: WorkspaceEntryType) => entries.filter((entry) => entry.type === type);
-    const lines = [`# Frank Daily Work Summary - ${date}`, ""];
+    const lines = [`# Meina Daily Work Summary - ${date}`, ""];
     if (!entries.length) {
-      lines.push("No Frank entries were captured for this date.");
+      lines.push("No Meina entries were captured for this date.");
     } else {
       const sections: Array<[string, WorkspaceEntry[]]> = [
         ["Current status updates", byType("status")],
