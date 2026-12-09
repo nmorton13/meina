@@ -1078,23 +1078,31 @@ function renderWorkspace(
           if (!byType.has(entry.type)) byType.set(entry.type, []);
           byType.get(entry.type)!.push(entry);
         }
-        const sections = Array.from(byType.entries())
+        const orderedTypes = Array.from(byType.entries()).sort(([a], [b]) =>
+          a === b ? 0 : a === "blocker" ? -1 : b === "blocker" ? 1 : a.localeCompare(b),
+        );
+        const sections = orderedTypes
           .map(
             ([type, typeRows]) => `
-              <details class="loop-type" open>
-                <summary><span class="check">›</span>${htmlEscape(type)} (${typeRows.length})</summary>
+              <details class="loop-type" data-loop-type="${htmlEscape(type)}" open>
+                <summary><span class="loop-chevron" aria-hidden="true">›</span>${htmlEscape(
+                  type === "blocker" ? "Blockers" : type === "todo" ? "Todos" : type,
+                )} (${typeRows.length})</summary>
                 <ul class="loop-bullets">
                   ${typeRows
                     .map(
                       (entry) => `
-                    <li class="loop-item" data-entry-id="${entry.id}">
+                    <li class="loop-item" data-entry-id="${entry.id}" data-loop-type="${htmlEscape(entry.type)}">
                       <label class="loop-check">
                         <input type="checkbox" aria-label="Mark ${htmlEscape(entry.type)} complete">
-                        <span class="loop-box" aria-hidden="true"></span>
+                        <span class="loop-box" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.2 6.4L4.8 9L9.8 3.2"/></svg></span>
                       </label>
                       <div class="loop-copy">
-                        ${entry.title ? `<strong>${htmlEscape(entry.title)}</strong>` : ""}
-                        <p>${htmlEscape(entry.text)}</p>
+                        ${
+                          entry.title
+                            ? `<strong>${htmlEscape(entry.title)}</strong><span class="loop-text">: ${htmlEscape(entry.text)}</span>`
+                            : `<span>${htmlEscape(entry.text)}</span>`
+                        }
                       </div>
                     </li>`,
                     )
@@ -1105,7 +1113,12 @@ function renderWorkspace(
           .join("");
         return `
           <li class="loop-project">
-            <div class="item-title"><span class="check">□</span>${htmlEscape(project)}</div>
+            <div class="loop-project-head">
+              <button type="button" class="project-button" data-project="${htmlEscape(project)}">${htmlEscape(
+                project,
+              )}</button>
+              <span class="loop-project-count">${rows.length} open</span>
+            </div>
             ${sections}
           </li>`;
       })
@@ -1119,51 +1132,65 @@ function renderWorkspace(
   const currentStatus = projection.active
     ? `
         <div class="current-status-item">
-          <div class="status-lines"><p class="active">${htmlEscape(
+          <p class="active">${
+            projection.active.project
+              ? `<span class="status-project">${htmlEscape(projection.active.project)}</span> · `
+              : ""
+          }${
             projection.active.title
-              ? `${projection.active.title}: ${projection.active.text}`
-              : projection.active.text,
-          )}</p></div>
-          <div class="meta">
-            ${projection.active.project ? `<span>Project: ${htmlEscape(projection.active.project)}</span>` : ""}
-            <span class="badge">status</span>
-          </div>
+              ? `<span class="status-title">${htmlEscape(projection.active.title)}</span><span class="status-note">: ${htmlEscape(projection.active.text)}</span>`
+              : `<span>${htmlEscape(projection.active.text)}</span>`
+          }</p>
         </div>`
     : '<p class="empty">No status set yet.</p>';
 
   const activeProjects = projection.activeProjects.length
     ? projection.activeProjects
-        .map(
-          (project) => `
+        .map((project) => {
+          const projectLoops = projection.openLoops.filter(
+            (e) => (e.project || "Unassigned") === project.name,
+          );
+          const blockers = projectLoops.filter((e) => e.type === "blocker").length;
+          const todos = projectLoops.filter((e) => e.type === "todo").length;
+          const summaryParts: string[] = [];
+          if (blockers) summaryParts.push(`${blockers} blocker${blockers === 1 ? "" : "s"}`);
+          if (todos) summaryParts.push(`${todos} todo${todos === 1 ? "" : "s"}`);
+          const metaText = summaryParts.length
+            ? summaryParts.join(" · ")
+            : `${project.count} update${project.count === 1 ? "" : "s"}`;
+          return `
             <li>
-              <div class="item-title"><span class="check">✓</span>
-                <button class="project-button" data-project="${htmlEscape(project.name)}">${htmlEscape(
-                  project.name,
-                )}</button>
-              </div>
-              <div class="item-text">${htmlEscape(
-                `${project.count} recent update${project.count === 1 ? "" : "s"} · latest: ${project.lastType}`,
-              )}</div>
-            </li>`,
-        )
+              <button type="button" class="project-row-btn" data-project="${htmlEscape(project.name)}">
+                <span class="project-row-name">${htmlEscape(project.name)}</span>
+                <span class="project-row-meta${blockers ? " entry-type is-blocker" : ""}">${htmlEscape(metaText)}</span>
+              </button>
+            </li>`;
+        })
         .join("")
     : '<li class="empty">No active projects captured.</li>';
 
   const recent = projection.recent.length
     ? projection.recent
-        .map(
-          (entry) => `
-            <li>
-              <div class="item-title"><span class="check">›</span>${htmlEscape(
-                [entry.project ? `Project: ${entry.project}` : "", entry.type]
-                  .filter(Boolean)
-                  .join(" · "),
-              )}</div>
-              <div class="item-text">${htmlEscape(
-                entry.title ? `${entry.title}: ${entry.text}` : entry.text,
-              )}</div>
-            </li>`,
-        )
+        .map((entry) => {
+          const typeClass =
+            entry.type === "blocker" ? " is-blocker" : entry.type === "done" ? " is-done" : "";
+          const label = entry.type.charAt(0).toUpperCase() + entry.type.slice(1);
+          return `
+            <li class="log-row">
+              <div>
+                <span class="entry-type${typeClass}">${htmlEscape(label)}</span>${
+                  entry.project
+                    ? `<span class="entry-meta"> · ${htmlEscape(entry.project)}</span>`
+                    : ""
+                }<span class="entry-meta"> · </span><span>${htmlEscape(
+                  entry.title ? `${entry.title}: ${entry.text}` : entry.text,
+                )}</span>
+              </div>
+              <span class="entry-time" title="${htmlEscape(entry.createdAt)}">${htmlEscape(
+                entry.createdAt ? entry.createdAt.slice(0, 10) : "",
+              )}</span>
+            </li>`;
+        })
         .join("")
     : '<li class="empty">No recent Meina activity.</li>';
 
@@ -1178,30 +1205,30 @@ function renderWorkspace(
   <body class="admin-page cloud-workspace dashboard" data-workspace-id="${htmlEscape(
     workspaceId,
   )}">
-    <div class="wrap">
-      <header class="header">
+    <header class="header">
+      <div class="header-inner">
         <div class="brand">
           <div class="logo" aria-hidden="true"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M14 26h36"/><path d="M22 25c1-8 4-13 10-13s9 5 10 13"/><path d="M18 36c4-3 9-3 14 0 5-3 10-3 14 0"/><circle cx="24" cy="36" r="6"/><circle cx="40" cy="36" r="6"/><path d="M30 36h4"/><path d="M21 49c7 4 15 4 22 0"/></svg></div>
-          <div>
-            <div class="kicker">Meina / workspace</div>
-            <h1>${htmlEscape(title)}</h1>
-            <p class="sub">Review what your agents have recorded. Check off a todo or blocker when it is done.</p>
-          </div>
+          <h1>${htmlEscape(title)}</h1>
         </div>
         <div class="header-actions">
-          <div class="pill" id="updated">Loading…</div>
+          <span class="pill" id="updated">Loading…</span>
           <button type="button" id="export-button" class="share-button">Export</button>
           <button type="button" id="share-button" class="share-button">Share</button>
           <button type="button" id="agents-button" class="share-button">Agents</button>
           <button type="button" id="logout-button" class="logout-button">Sign out</button>
         </div>
-      </header>
+      </div>
+    </header>
+    <div class="wrap">
+      <section class="card status-card" aria-labelledby="status-heading">
+        <div class="section-heading">
+          <h2 id="status-heading">Current status</h2>
+        </div>
+        <div class="current-statuses" id="currentStatuses">${currentStatus}</div>
+      </section>
       <main class="grid">
         <div class="column">
-          <section class="card" aria-labelledby="status-heading">
-            <h2 id="status-heading">Current status</h2>
-            <div class="current-statuses" id="currentStatuses">${currentStatus}</div>
-          </section>
           <section class="card" aria-labelledby="loops-heading">
             <div class="section-heading"><h2 id="loops-heading">Open loops</h2><span data-open-count>${projection.openLoops.length} open</span></div>
             <ul class="open-loop-list" data-open-loop-list>${openLoops}</ul>
@@ -1209,16 +1236,34 @@ function renderWorkspace(
         </div>
         <div class="column">
           <section class="card" aria-labelledby="projects-heading">
-            <h2 id="projects-heading">Active projects</h2>
+            <div class="section-heading">
+              <h2 id="projects-heading">Active projects</h2>
+              <span>${projection.activeProjects.length}</span>
+            </div>
             <ul id="activeProjects">${activeProjects}</ul>
           </section>
           <section class="card" aria-labelledby="recent-heading">
-            <h2 id="recent-heading">Recent log</h2>
+            <div class="section-heading">
+              <h2 id="recent-heading">Recent log</h2>
+              <span>Latest ${projection.recent.length}</span>
+            </div>
             <ul id="recent">${recent}</ul>
           </section>
         </div>
       </main>
-      <div class="footer"><span>Meina · Managed Execution, Issues &amp; Next Actions · <a href="/agent-setup" class="skill-link">Connect an agent</a> · Auto-refreshes every 30 seconds</span></div>
+      <footer class="footer">
+        <span>Meina · Managed Execution, Issues &amp; Next Actions · <a href="/agent-setup" class="skill-link">Connect an agent</a> · Auto-refreshes every 30s</span>
+        <label class="theme-select-wrap">
+          <span>Theme</span>
+          <select id="theme-select" class="theme-select" aria-label="Color theme">
+            <option value="paper">Gallery Paper</option>
+            <option value="espresso">Espresso Dark</option>
+            <option value="stone">Stone</option>
+            <option value="ink">Drafting Ink</option>
+            <option value="slate">Nordic Slate</option>
+          </select>
+        </label>
+      </footer>
     </div>
     <div class="drawer-backdrop" id="drawerBackdrop" hidden></div>
     <aside
@@ -1289,19 +1334,27 @@ function renderSharedWorkspace(
           if (!byType.has(entry.type)) byType.set(entry.type, []);
           byType.get(entry.type)!.push(entry);
         }
-        const sections = Array.from(byType.entries())
+        const orderedTypes = Array.from(byType.entries()).sort(([a], [b]) =>
+          a === b ? 0 : a === "blocker" ? -1 : b === "blocker" ? 1 : a.localeCompare(b),
+        );
+        const sections = orderedTypes
           .map(
             ([type, typeRows]) => `
-              <details class="loop-type" open>
-                <summary><span class="check">›</span>${htmlEscape(type)} (${typeRows.length})</summary>
+              <details class="loop-type" data-loop-type="${htmlEscape(type)}" open>
+                <summary><span class="loop-chevron" aria-hidden="true">›</span>${htmlEscape(
+                  type === "blocker" ? "Blockers" : type === "todo" ? "Todos" : type,
+                )} (${typeRows.length})</summary>
                 <ul class="loop-bullets">
                   ${typeRows
                     .map(
                       (entry) => `
-                    <li class="loop-item" data-entry-id="${entry.id}">
+                    <li class="loop-item" data-entry-id="${entry.id}" data-loop-type="${htmlEscape(entry.type)}">
                       <div class="loop-copy">
-                        ${entry.title ? `<strong>${htmlEscape(entry.title)}</strong>` : ""}
-                        <p>${htmlEscape(entry.text)}</p>
+                        ${
+                          entry.title
+                            ? `<strong>${htmlEscape(entry.title)}</strong><span class="loop-text">: ${htmlEscape(entry.text)}</span>`
+                            : `<span>${htmlEscape(entry.text)}</span>`
+                        }
                       </div>
                     </li>`,
                     )
@@ -1312,7 +1365,10 @@ function renderSharedWorkspace(
           .join("");
         return `
           <li class="loop-project">
-            <div class="item-title"><span class="check">□</span>${htmlEscape(project)}</div>
+            <div class="loop-project-head">
+              <strong>${htmlEscape(project)}</strong>
+              <span class="loop-project-count">${rows.length} open</span>
+            </div>
             ${sections}
           </li>`;
       })
@@ -1324,47 +1380,63 @@ function renderSharedWorkspace(
   const currentStatus = projection.active
     ? `
         <div class="current-status-item">
-          <div class="status-lines"><p class="active">${htmlEscape(
+          <p class="active">${
+            projection.active.project
+              ? `<span class="status-project">${htmlEscape(projection.active.project)}</span> · `
+              : ""
+          }${
             projection.active.title
-              ? `${projection.active.title}: ${projection.active.text}`
-              : projection.active.text,
-          )}</p></div>
-          <div class="meta">
-            ${projection.active.project ? `<span>Project: ${htmlEscape(projection.active.project)}</span>` : ""}
-            <span class="badge">status</span>
-          </div>
+              ? `<span class="status-title">${htmlEscape(projection.active.title)}</span><span class="status-note">: ${htmlEscape(projection.active.text)}</span>`
+              : `<span>${htmlEscape(projection.active.text)}</span>`
+          }</p>
         </div>`
     : '<p class="empty">No status set yet.</p>';
 
   const activeProjects = projection.activeProjects.length
     ? projection.activeProjects
-        .map(
-          (project) => `
-            <li>
-              <div class="item-title"><span class="check">✓</span>${htmlEscape(project.name)}</div>
-              <div class="item-text">${htmlEscape(
-                `${project.count} recent update${project.count === 1 ? "" : "s"} · latest: ${project.lastType}`,
-              )}</div>
-            </li>`,
-        )
+        .map((project) => {
+          const projectLoops = projection.openLoops.filter(
+            (e) => (e.project || "Unassigned") === project.name,
+          );
+          const blockers = projectLoops.filter((e) => e.type === "blocker").length;
+          const todos = projectLoops.filter((e) => e.type === "todo").length;
+          const summaryParts: string[] = [];
+          if (blockers) summaryParts.push(`${blockers} blocker${blockers === 1 ? "" : "s"}`);
+          if (todos) summaryParts.push(`${todos} todo${todos === 1 ? "" : "s"}`);
+          const metaText = summaryParts.length
+            ? summaryParts.join(" · ")
+            : `${project.count} update${project.count === 1 ? "" : "s"}`;
+          return `
+            <li class="project-row-static">
+              <span class="project-row-name">${htmlEscape(project.name)}</span>
+              <span class="project-row-meta${blockers ? " entry-type is-blocker" : ""}">${htmlEscape(metaText)}</span>
+            </li>`;
+        })
         .join("")
     : '<li class="empty">No active projects captured.</li>';
 
   const recent = projection.recent.length
     ? projection.recent
-        .map(
-          (entry) => `
-            <li>
-              <div class="item-title"><span class="check">›</span>${htmlEscape(
-                [entry.project ? `Project: ${entry.project}` : "", entry.type]
-                  .filter(Boolean)
-                  .join(" · "),
-              )}</div>
-              <div class="item-text">${htmlEscape(
-                entry.title ? `${entry.title}: ${entry.text}` : entry.text,
-              )}</div>
-            </li>`,
-        )
+        .map((entry) => {
+          const typeClass =
+            entry.type === "blocker" ? " is-blocker" : entry.type === "done" ? " is-done" : "";
+          const label = entry.type.charAt(0).toUpperCase() + entry.type.slice(1);
+          return `
+            <li class="log-row">
+              <div>
+                <span class="entry-type${typeClass}">${htmlEscape(label)}</span>${
+                  entry.project
+                    ? `<span class="entry-meta"> · ${htmlEscape(entry.project)}</span>`
+                    : ""
+                }<span class="entry-meta"> · </span><span>${htmlEscape(
+                  entry.title ? `${entry.title}: ${entry.text}` : entry.text,
+                )}</span>
+              </div>
+              <span class="entry-time" title="${htmlEscape(entry.createdAt)}">${htmlEscape(
+                entry.createdAt ? entry.createdAt.slice(0, 10) : "",
+              )}</span>
+            </li>`;
+        })
         .join("")
     : '<li class="empty">No recent Meina activity.</li>';
 
@@ -1379,26 +1451,26 @@ function renderSharedWorkspace(
   <body class="admin-page cloud-workspace dashboard shared-view" data-workspace-id="${htmlEscape(
     workspaceId,
   )}">
-    <div class="wrap">
-      <header class="header">
+    <header class="header">
+      <div class="header-inner">
         <div class="brand">
           <div class="logo" aria-hidden="true"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M14 26h36"/><path d="M22 25c1-8 4-13 10-13s9 5 10 13"/><path d="M18 36c4-3 9-3 14 0 5-3 10-3 14 0"/><circle cx="24" cy="36" r="6"/><circle cx="40" cy="36" r="6"/><path d="M30 36h4"/><path d="M21 49c7 4 15 4 22 0"/></svg></div>
-          <div>
-            <div class="kicker">Meina / shared view</div>
-            <h1>${htmlEscape(title)}</h1>
-            <p class="sub">Read-only view shared by the workspace owner.</p>
-          </div>
+          <h1>${htmlEscape(title)}</h1>
         </div>
         <div class="header-actions">
-          <div class="pill">Read-only</div>
+          <span class="pill">Read-only</span>
         </div>
-      </header>
+      </div>
+    </header>
+    <div class="wrap">
+      <section class="card status-card" aria-labelledby="status-heading">
+        <div class="section-heading">
+          <h2 id="status-heading">Current status</h2>
+        </div>
+        <div class="current-statuses" id="currentStatuses">${currentStatus}</div>
+      </section>
       <main class="grid">
         <div class="column">
-          <section class="card" aria-labelledby="status-heading">
-            <h2 id="status-heading">Current status</h2>
-            <div class="current-statuses" id="currentStatuses">${currentStatus}</div>
-          </section>
           <section class="card" aria-labelledby="loops-heading">
             <div class="section-heading"><h2 id="loops-heading">Open loops</h2><span data-open-count>${projection.openLoops.length} open</span></div>
             <ul class="open-loop-list" data-open-loop-list>${openLoops}</ul>
@@ -1406,16 +1478,22 @@ function renderSharedWorkspace(
         </div>
         <div class="column">
           <section class="card" aria-labelledby="projects-heading">
-            <h2 id="projects-heading">Active projects</h2>
+            <div class="section-heading">
+              <h2 id="projects-heading">Active projects</h2>
+              <span>${projection.activeProjects.length}</span>
+            </div>
             <ul id="activeProjects">${activeProjects}</ul>
           </section>
           <section class="card" aria-labelledby="recent-heading">
-            <h2 id="recent-heading">Recent log</h2>
+            <div class="section-heading">
+              <h2 id="recent-heading">Recent log</h2>
+              <span>Latest ${projection.recent.length}</span>
+            </div>
             <ul id="recent">${recent}</ul>
           </section>
         </div>
       </main>
-      <div class="footer"><span>Meina · Managed Execution, Issues &amp; Next Actions · Read-only shared view · no changes can be made from this link</span></div>
+      <footer class="footer"><span>Meina · Managed Execution, Issues &amp; Next Actions · Read-only shared view · no changes can be made from this link</span></footer>
     </div>
   </body>
 </html>`;
