@@ -10,9 +10,11 @@ From the repository:
 
 ```bash
 npm install
-npm test                # Worker and DOM test suites
+# Worker and DOM test suites
+npm test
 npm run typecheck
-npm run cf:check        # Wrangler dry-run build
+# Wrangler dry-run build
+npm run cf:check
 npm audit --omit=dev
 ```
 
@@ -33,7 +35,7 @@ The Worker test suite runs inside `workerd` with local D1, Durable Objects and K
 Set the base URL for the Meina deployment being checked:
 
 ```bash
-export MEINA_BASE="https://meina.frankagent.dev"
+export MEINA_BASE="https://<your-meina-domain>"
 ```
 
 Check the health endpoint, the OAuth discovery document, and that `/mcp` asks for a token:
@@ -41,7 +43,8 @@ Check the health endpoint, the OAuth discovery document, and that `/mcp` asks fo
 ```bash
 curl -fsS "$MEINA_BASE/health"
 curl -fsS "$MEINA_BASE/.well-known/oauth-authorization-server"
-curl -s -o /dev/null -w '%{http_code}\n' -X POST "$MEINA_BASE/mcp"   # 401
+# Expect HTTP 401 when unauthenticated
+curl -s -o /dev/null -w '%{http_code}\n' -X POST "$MEINA_BASE/mcp"
 ```
 
 Open the dashboard in a browser and verify a workspace can be claimed, that claim/login email verification works, and that a todo/blocker created by an agent can be closed from the dashboard. To check an MCP app end to end, call `get_status` from a connected app.

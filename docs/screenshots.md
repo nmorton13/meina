@@ -25,3 +25,9 @@ Workspace owners can mint separately revocable credentials for additional agents
 Workspace owners can create revocable, read-only links for people who need to view the dashboard without changing it.
 
 ![Meina drawer for creating a read-only share link](assets/screenshots/share-workspace-demo.png)
+
+## Color themes
+
+The dashboard includes five built-in themes (Gallery Paper, Espresso Dark, Stone, Drafting Ink, and Nordic Slate), persisted locally in the browser.
+
+![Meina dashboard in Espresso Dark theme](assets/screenshots/dashboard-dark-demo.png)
