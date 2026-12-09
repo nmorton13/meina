@@ -1,5 +1,52 @@
 const workspaceId = document.body.dataset.workspaceId;
 
+const VALID_THEMES = new Set(["paper", "espresso", "stone", "ink", "slate"]);
+
+function applyTheme(theme) {
+  const next = VALID_THEMES.has(theme) ? theme : "paper";
+  document.documentElement.dataset.theme = next;
+  try {
+    localStorage.setItem("meina-theme", next);
+  } catch {
+    // Ignore storage failures in restricted contexts.
+  }
+  const select = document.getElementById("theme-select");
+  if (select) select.value = next;
+}
+
+(function initTheme() {
+  let saved = "paper";
+  try {
+    saved = localStorage.getItem("meina-theme") || "paper";
+  } catch {
+    // Ignore storage failures.
+  }
+  applyTheme(saved);
+  document.getElementById("theme-select")?.addEventListener("change", (event) => {
+    applyTheme(event.currentTarget.value);
+  });
+})();
+
+function formatRelativeTime(iso) {
+  if (!iso) return "";
+  const then = new Date(iso).getTime();
+  if (Number.isNaN(then)) return iso;
+  const diffSec = Math.max(0, Math.floor((Date.now() - then) / 1000));
+  if (diffSec < 60) return "just now";
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h`;
+  const diffDay = Math.floor(diffHr / 24);
+  if (diffDay < 14) return `${diffDay}d`;
+  return String(iso).slice(0, 10);
+}
+
+function cap(value) {
+  const s = String(value ?? "");
+  return s ? s.charAt(0).toUpperCase() + s.slice(1) : "";
+}
+
 function esc(value) {
   return String(value ?? "").replace(/[&<>"']/g, (m) => ({
     "&": "&amp;",
@@ -23,8 +70,8 @@ function loopBullet(entry) {
   return `<li>${esc(entry.title ? `${entry.title}: ` : "")}${esc(entry.text)}</li>`;
 }
 
-// Group open loops by project, then by type, with collapsible sections —
-// matching the local dashboard. Each loop keeps its completion checkbox.
+// Group open loops by project, then by type (blockers first), with
+// collapsible sections. Each loop keeps its completion checkbox.
 function groupOpenLoops(entries) {
   if (!entries.length) return "";
   const byProject = new Map();
@@ -40,23 +87,31 @@ function groupOpenLoops(entries) {
         if (!byType.has(entry.type)) byType.set(entry.type, []);
         byType.get(entry.type).push(entry);
       }
-      const sections = Array.from(byType.entries())
+      const orderedTypes = Array.from(byType.entries()).sort(([a], [b]) =>
+        a === b ? 0 : a === "blocker" ? -1 : b === "blocker" ? 1 : a.localeCompare(b),
+      );
+      const sections = orderedTypes
         .map(
           ([type, typeRows]) => `
-            <details class="loop-type" open>
-              <summary><span class="check">›</span>${esc(type)} (${typeRows.length})</summary>
+            <details class="loop-type" data-loop-type="${esc(type)}" open>
+              <summary><span class="loop-chevron" aria-hidden="true">›</span>${esc(
+                type === "blocker" ? "Blockers" : type === "todo" ? "Todos" : cap(type),
+              )} (${typeRows.length})</summary>
               <ul class="loop-bullets">
                 ${typeRows
                   .map(
                     (entry) => `
-                  <li class="loop-item" data-entry-id="${entry.id}">
+                  <li class="loop-item" data-entry-id="${entry.id}" data-loop-type="${esc(entry.type)}">
                     <label class="loop-check">
                       <input type="checkbox" aria-label="Mark ${esc(entry.type)} complete">
-                      <span class="loop-box" aria-hidden="true"></span>
+                      <span class="loop-box" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.2 6.4L4.8 9L9.8 3.2"/></svg></span>
                     </label>
                     <div class="loop-copy">
-                      ${entry.title ? `<strong>${esc(entry.title)}</strong>` : ""}
-                      <p>${esc(entry.text)}</p>
+                      ${
+                        entry.title
+                          ? `<strong>${esc(entry.title)}</strong><span class="loop-text">: ${esc(entry.text)}</span>`
+                          : `<span>${esc(entry.text)}</span>`
+                      }
                     </div>
                   </li>`,
                   )
@@ -67,7 +122,12 @@ function groupOpenLoops(entries) {
         .join("");
       return `
         <li class="loop-project">
-          <div class="item-title"><span class="check">□</span>${esc(project)}</div>
+          <div class="loop-project-head">
+            <button type="button" class="project-button" data-project="${esc(project)}">${esc(
+              project,
+            )}</button>
+            <span class="loop-project-count">${rows.length} open</span>
+          </div>
           ${sections}
         </li>`;
     })
@@ -76,22 +136,27 @@ function groupOpenLoops(entries) {
 
 function historyItem(entry) {
   const closed = entry.status === "closed" ? " closed" : "";
-  const when = entry.createdAt ? `<span class="badge">${esc(entry.createdAt)}</span>` : "";
+  const typeClass =
+    entry.type === "blocker" ? " is-blocker" : entry.type === "done" ? " is-done" : "";
+  const when = entry.createdAt
+    ? `<span class="entry-time" title="${esc(entry.createdAt)}">${esc(
+        formatRelativeTime(entry.createdAt),
+      )}</span>`
+    : "";
   const label =
     entry.status === "closed" && ["todo", "blocker"].includes(entry.type)
-      ? `closed ${entry.type}`
-      : entry.type;
+      ? `Closed ${entry.type}`
+      : cap(entry.type);
   return `<article class="timeline-item${closed}" data-type="${esc(entry.type)}">
-    <div class="timeline-title"><span class="check">${esc(entryIcon(entry))}</span><span>${esc(
-      label,
-    )}</span>${when}</div>
-    <div class="timeline-text">${esc(entry.title ? `${entry.title}: ` : "")}${esc(entry.text)}</div>
+    <div><span class="entry-type${typeClass}">${esc(label)}</span><span class="entry-meta"> · </span><span>${esc(
+      entry.title ? `${entry.title}: ${entry.text}` : entry.text,
+    )}</span></div>${when}
   </article>`;
 }
 
 function renderDrawer(data) {
   const open = data.openLoops.length
-    ? `<ul>${data.openLoops.map(loopBullet).join("")}</ul>`
+    ? `<ul class="drawer-open-list">${data.openLoops.map(loopBullet).join("")}</ul>`
     : '<p class="empty">No open loops for this project.</p>';
   const filters = ["all", "note", "todo", "blocker", "done", "decision", "session", "status", "active"];
   const chips = filters
@@ -99,7 +164,7 @@ function renderDrawer(data) {
       (f) =>
         `<button class="filter-chip${f === activeFilter ? " active" : ""}" data-filter="${f}" aria-pressed="${
           f === activeFilter ? "true" : "false"
-        }">${f === "all" ? "All" : f}</button>`,
+        }">${f === "all" ? "All" : cap(f)}</button>`,
     )
     .join("");
   const timeline = data.entries.length
@@ -108,7 +173,6 @@ function renderDrawer(data) {
   document.getElementById("drawerContent").innerHTML = `
     <div class="drawer-head">
       <div>
-        <div class="kicker">project history</div>
         <h2>${esc(data.project)}</h2>
         <p class="sub">Open loops and recent history.</p>
       </div>
@@ -328,11 +392,10 @@ function renderShareDrawer({ createdUrl = null, tokens = [], error = null }) {
         )
         .join("")}</ul>`
     : '<p class="share-empty">No active share links.</p>';
-  const err = error ? `<p class="share-note" style="color:#b91c1c">${esc(error)}</p>` : "";
+  const err = error ? `<p class="share-note share-error">${esc(error)}</p>` : "";
   document.getElementById("shareContent").innerHTML = `
     <div class="drawer-head">
       <div>
-        <div class="kicker">share</div>
         <h2>Share this workspace</h2>
         <p class="sub">Create a read-only link for others to view the dashboard.</p>
       </div>
@@ -468,11 +531,10 @@ function renderAgentsDrawer({ createdUrl = null, credentials = [], error = null 
         })
         .join("")}</ul>`
     : '<p class="share-empty">No agents yet.</p>';
-  const err = error ? `<p class="share-note" style="color:#b91c1c">${esc(error)}</p>` : "";
+  const err = error ? `<p class="share-note share-error">${esc(error)}</p>` : "";
   document.getElementById("agentsContent").innerHTML = `
     <div class="drawer-head">
       <div>
-        <div class="kicker">agents</div>
         <h2>Connect an agent</h2>
         <p class="sub">Apps with MCP (Claude Code, claude.ai, ChatGPT, Codex, Cursor) connect with one URL. Scripts use an API token.</p>
       </div>
@@ -691,15 +753,23 @@ async function refreshDashboard() {
     if (!response.ok) return;
     const data = await response.json();
     const updated = document.getElementById("updated");
-    if (updated) updated.textContent = `Updated ${new Date().toLocaleString()}`;
+    if (updated) {
+      const now = new Date();
+      updated.textContent = `Updated ${now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+      updated.title = now.toLocaleString();
+    }
     const current = document.getElementById("currentStatuses");
     if (current) {
       current.innerHTML = data.active
-        ? `<div class="current-status-item"><div class="status-lines"><p class="active">${esc(
-            data.active.title ? `${data.active.title}: ${data.active.text}` : data.active.text,
-          )}</p></div><div class="meta">${
-            data.active.project ? `<span>Project: ${esc(data.active.project)}</span>` : ""
-          }<span class="badge">status</span></div></div>`
+        ? `<div class="current-status-item"><p class="active">${
+            data.active.project
+              ? `<span class="status-project">${esc(data.active.project)}</span> · `
+              : ""
+          }${
+            data.active.title
+              ? `<span class="status-title">${esc(data.active.title)}</span><span class="status-note">: ${esc(data.active.text)}</span>`
+              : `<span>${esc(data.active.text)}</span>`
+          }</p></div>`
         : '<p class="empty">No status set yet.</p>';
     }
     const loops = document.querySelector("[data-open-loop-list]");
@@ -714,19 +784,26 @@ async function refreshDashboard() {
     if (projects) {
       projects.innerHTML = data.activeProjects.length
         ? data.activeProjects
-            .map(
-              (project) => `
+            .map((project) => {
+              const projectLoops = data.openLoops.filter(
+                (e) => (e.project || "Unassigned") === project.name,
+              );
+              const blockers = projectLoops.filter((e) => e.type === "blocker").length;
+              const todos = projectLoops.filter((e) => e.type === "todo").length;
+              const summaryParts = [];
+              if (blockers) summaryParts.push(`${blockers} blocker${blockers === 1 ? "" : "s"}`);
+              if (todos) summaryParts.push(`${todos} todo${todos === 1 ? "" : "s"}`);
+              const metaText = summaryParts.length
+                ? summaryParts.join(" · ")
+                : `${project.count} update${project.count === 1 ? "" : "s"}`;
+              return `
             <li>
-              <div class="item-title"><span class="check">✓</span>
-                <button class="project-button" data-project="${esc(project.name)}">${esc(
-                  project.name,
-                )}</button>
-              </div>
-              <div class="item-text">${esc(
-                `${project.count} recent update${project.count === 1 ? "" : "s"} · latest: ${project.lastType}`,
-              )}</div>
-            </li>`,
-            )
+              <button type="button" class="project-row-btn" data-project="${esc(project.name)}">
+                <span class="project-row-name">${esc(project.name)}</span>
+                <span class="project-row-meta${blockers ? " entry-type is-blocker" : ""}">${esc(metaText)}</span>
+              </button>
+            </li>`;
+            })
             .join("")
         : '<li class="empty">No active projects captured.</li>';
     }
@@ -734,19 +811,25 @@ async function refreshDashboard() {
     if (recent) {
       recent.innerHTML = data.recent.length
         ? data.recent
-            .map(
-              (entry) => `
-            <li>
-              <div class="item-title"><span class="check">›</span>${esc(
-                [entry.project ? `Project: ${entry.project}` : "", entry.type]
-                  .filter(Boolean)
-                  .join(" · "),
-              )}</div>
-              <div class="item-text">${esc(
-                entry.title ? `${entry.title}: ${entry.text}` : entry.text,
-              )}</div>
-            </li>`,
-            )
+            .map((entry) => {
+              const typeClass =
+                entry.type === "blocker" ? " is-blocker" : entry.type === "done" ? " is-done" : "";
+              return `
+            <li class="log-row">
+              <div>
+                <span class="entry-type${typeClass}">${esc(cap(entry.type))}</span>${
+                  entry.project
+                    ? `<span class="entry-meta"> · ${esc(entry.project)}</span>`
+                    : ""
+                }<span class="entry-meta"> · </span><span>${esc(
+                  entry.title ? `${entry.title}: ${entry.text}` : entry.text,
+                )}</span>
+              </div>
+              <span class="entry-time" title="${esc(entry.createdAt || "")}">${esc(
+                formatRelativeTime(entry.createdAt),
+              )}</span>
+            </li>`;
+            })
             .join("")
         : '<li class="empty">No recent Meina activity.</li>';
     }
