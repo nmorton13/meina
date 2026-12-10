@@ -31,11 +31,11 @@
   },
   "license": "MIT",
   "devDependencies": {
-    "@cloudflare/vitest-pool-workers": "^0.23.0",
+    "@cloudflare/vitest-plugin": "^1.11.2",
     "@types/node": "^26.6.12",
     "jsdom": "^31.1.0",
     "typescript": "^7.0.2",
-    "vitest": "^4.1.12",
+    "vitest": "^5.1.2",
     "wrangler": "^4.173.0"
   },
   "overrides": {
