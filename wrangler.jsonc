@@ -1,0 +1,106 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  // Template Wrangler config used by local tests and `npm run cf:check`.
+  // Copy this file to `wrangler.local.jsonc` (gitignored), fill in your own
+  // domain, sender address, D1 database ID, and KV namespace ID, and deploy
+  // with `npx wrangler deploy -c wrangler.local.jsonc`.
+  // Do not rename the Worker after creating workspaces: Durable Objects are
+  // tied to the Worker name.
+  "name": "meina",
+  "main": "src/cloud/index.ts",
+  "compatibility_date": "2026-08-07",
+  // global_fetch_strictly_public: the OAuth provider fetches Client ID Metadata
+  // Documents from client URLs and must only reach the public internet.
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "workers_dev": false,
+  // Workers Custom Domain (wrangler deploy attaches it and creates DNS/cert).
+  "routes": [
+    { "pattern": "meina.example.com", "custom_domain": true }
+  ],
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 0.01
+  },
+  "vars": {
+    "BOOTSTRAP_QUOTA_PER_HOUR": "10",
+    "BOOTSTRAP_PUBLIC_QUOTA_PER_HOUR": "0",
+    "BOOTSTRAP_TOTAL_CEILING": "20",
+    "BOOTSTRAP_CLIENT_CEILING": "5",
+    "BOOTSTRAP_PUBLIC_TOTAL_CEILING": "80",
+    "LOGIN_CLIENT_CEILING": "20",
+    "LOGIN_GLOBAL_CEILING": "200",
+    "CLAIM_CLIENT_CEILING": "20",
+    "CLAIM_GLOBAL_CEILING": "200",
+    "EMAIL_RECIPIENT_CEILING": "3",
+    "EMAIL_GLOBAL_CEILING": "50",
+    "AGENT_CREDENTIAL_MINUTE_CEILING": "120",
+    "HUMAN_SESSION_MINUTE_CEILING": "120",
+    "WORKSPACE_MINUTE_CEILING": "240",
+    "WORKSPACE_WRITE_HOUR_CEILING": "1000",
+    "USER_WORKSPACE_CEILING": "5",
+    "WORKSPACE_ENTRY_CEILING": "10000",
+    "WORKSPACE_PROJECT_CEILING": "1000",
+    "WORKSPACE_ALIAS_CEILING": "20000",
+    "WORKSPACE_PROJECT_EVENT_CEILING": "10000",
+    "SUMMARY_ENTRY_CEILING": "200",
+    "COLLECTION_RESPONSE_BYTE_CEILING": "524288",
+    "SUMMARY_OUTPUT_BYTE_CEILING": "262144",
+    "SUMMARY_RESPONSE_BYTE_CEILING": "524288",
+    "EXPORT_ENTRY_CEILING": "100",
+    "EXPORT_RESPONSE_BYTE_CEILING": "1048576",
+    "CLEANUP_BATCH_SIZE": "20",
+    "DELETED_WORKSPACE_RETENTION_DAYS": "30",
+    "EMAIL_ENABLED": "true",
+    "EMAIL_FROM": "no-reply@example.com",
+    "APP_ORIGIN": "https://meina.example.com",
+    // Owner-only deployment: dashboard, claim and login require Cloudflare Access
+    // (secrets ACCESS_TEAM_DOMAIN, ACCESS_AUD, ACCESS_ALLOWED_EMAILS). Agent,
+    // share-link, setup-link and MCP routes are unaffected. See
+    // docs/cloud-security-operations.md.
+    "ACCESS_REQUIRED": "true"
+  },
+  "send_email": [
+    {
+      "name": "EMAIL",
+      "allowed_sender_addresses": ["no-reply@example.com"]
+    }
+  ],
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "d1_databases": [
+    {
+      "binding": "DIRECTORY",
+      "database_name": "meina-directory",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "kv_namespaces": [
+    {
+      // MCP OAuth clients, grants and tokens (@cloudflare/workers-oauth-provider).
+      // Replace with your own KV namespace ID before deploying.
+      "binding": "OAUTH_KV",
+      "id": "00000000000000000000000000000000"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "WORKSPACES",
+        "class_name": "Workspace"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["Workspace"]
+    }
+  ],
+  "triggers": {
+    "crons": ["0 * * * *"]
+  }
+}
